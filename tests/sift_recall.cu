@@ -1,4 +1,4 @@
-// sift_recall.cu -- correctness test 6 (README): search SIFT1M on one GPU and check
+// sift_recall.cu -- correctness test 6 (docs/testing.md): search SIFT1M on one GPU and check
 // recall@k against the ground truth that ships with it.
 //
 //   bin/tests/sift_recall [--data data/sift1m] [--nq 10000] [--k 10]

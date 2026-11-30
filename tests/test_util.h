@@ -53,7 +53,7 @@ inline void fill_uniform(float* x, size_t n, uint64_t seed) {
     x[i] = static_cast<float>(rng() >> 40) * (1.0f / 16777216.0f);  // 24 bits -> [0, 1)
 }
 
-// Correctness test 1 (README): random data, fixed seeds.
+// Correctness test 1 (docs/testing.md): random data, fixed seeds.
 struct Test1Config {
   int64_t nq = 100;
   int64_t nb = 10000;

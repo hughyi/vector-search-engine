@@ -1,4 +1,4 @@
-// test_search_gpu.cu -- correctness tests on one GPU (numbers as in the README).
+// test_search_gpu.cu -- correctness tests on one GPU (numbers as in docs/testing.md).
 //
 //   test 1  v0 + t0 vs the CPU reference on the Test1Config data: ids exact,
 //           distances within 1e-4 relative

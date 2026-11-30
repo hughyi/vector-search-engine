@@ -1,0 +1,33 @@
+# Correctness tests
+
+Every result list is ordered by **(distance, id)**: ties between equally distant vectors go to the smaller id. Because of that, the answer does not depend on the chunk size, the number of GPUs or the order in which partial results are merged, and each test below has one exact expected answer.
+
+`make test` runs the CPU tests on any machine. `make test-gpu` runs the GPU tests; on Discovery, `sbatch scripts/slurm/test_gpu.sl` does it on one A100. The code refers to the tests by these numbers.
+
+| # | Test | Status |
+| --- | --- | --- |
+| 1 | Random data (100 queries, 10,000 vectors, 128 dimensions, k = 10): GPU kernel v0 returns the same ids as the CPU search, distances within 10<sup>-4</sup> | CPU side passes, GPU side written |
+| 2 | Kernels v1 and v2 match v0; v3 and v4 (matrix-multiplication form) reach recall ≥ 0.999 against the CPU search | not yet |
+| 3 | Top-k kernels t1 and t2 return the same ids as t0 | t0 against a CPU sort written; t1 and t2 not yet |
+| 4 | Bit-identical results for any chunk and batch size | written |
+| 5 | Same ids on 1 GPU, 2 GPUs and 2 nodes × 2 GPUs | not yet |
+| 6 | SIFT1M: recall@10 = 1.0 against the ground truth that ships with it | written |
+| 7 | `MPI_Gather` and the custom `MPI_Op` merge give the same results | not yet |
+
+"Written" means the test exists and is waiting for its first run on a GPU.
+
+## Why test 6 counts ties
+
+SIFT vectors contain whole numbers, so two database vectors can be at exactly the same distance from a query. The ground truth file breaks those ties differently from our (distance, id) rule. Because of that, even the exact CPU search scores 0.9994 on plain id-overlap recall (first 1,000 queries), although every result it returns is correct.
+
+Test 6 therefore counts a returned vector as correct when its distance is at most the ground truth's 10th distance. Both numbers are printed: the tie-aware one is asserted, and the plain one is the figure to compare with FAISS and published results.
+
+## Checked on CPU
+
+`make test` also checks the parts everything else builds on:
+
+- [x] File formats, reading one part of a file at a 64-bit offset (including an 11 GB sparse file), detection of corrupted files
+- [x] The CPU search against an independent serial sort; identical results for any thread count; ties; k larger than the database
+- [x] Merging the top-k lists of several parts, including ties across parts
+- [x] Near ties: a float version of v0 passes test 1 exactly, and swaps of nearly equal neighbours are told apart from real id bugs
+- [x] The Python data converters against the C++ readers

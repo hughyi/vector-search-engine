@@ -1,4 +1,4 @@
-// test_cpu_ref.cpp -- correctness test 1 (README), CPU side.
+// test_cpu_ref.cpp -- correctness test 1 (docs/testing.md), CPU side.
 //
 // Test 1 compares the v0 GPU kernel with the CPU reference. Before any GPU
 // kernel exists, the reference itself is validated here:
