@@ -101,6 +101,65 @@ static void single_list_and_padding(Reporter& R) {
          "m=1: got %d,%d,%d", out_i[0], out_i[1], out_i[2]);
 }
 
+// merge_topk_pair is the combining step of the custom MPI_Op. MPI may apply
+// it along any reduction tree and in any order, so every order must give the
+// same result as the m-way merge (test 7 relies on this).
+static void pair_merge_any_order(Reporter& R) {
+  std::mt19937_64 rng(77);
+  const int m = 5, k = 10;
+  const int64_t nq = 30;
+  // m lists with GLOBAL ids (rank r owns ids r*100 .. r*100+99), few distinct
+  // distances so ties across lists are common, some lists padded.
+  std::vector<std::vector<Neighbor>> lists(m, std::vector<Neighbor>(nq * k));
+  for (int r = 0; r < m; ++r)
+    for (int64_t q = 0; q < nq; ++q) {
+      const int valid = static_cast<int>(rng() % (k + 1));
+      std::vector<Neighbor> row;
+      for (int j = 0; j < valid; ++j)
+        row.push_back({0.25f * static_cast<float>(rng() % 6), static_cast<int32_t>(r * 100 + j)});
+      std::sort(row.begin(), row.end(),
+                [](const Neighbor& a, const Neighbor& b) { return result_less(a, b); });
+      while (static_cast<int>(row.size()) < k) row.push_back({kNoDist, kNoId});
+      std::copy(row.begin(), row.end(), lists[r].begin() + q * k);
+    }
+
+  // Reference: the m-way merge.
+  std::vector<std::vector<float>> dd(m, std::vector<float>(nq * k));
+  std::vector<std::vector<int32_t>> ii(m, std::vector<int32_t>(nq * k));
+  std::vector<const float*> dp(m);
+  std::vector<const int32_t*> ip(m);
+  for (int r = 0; r < m; ++r) {
+    for (int64_t e = 0; e < nq * k; ++e) {
+      dd[r][e] = lists[r][e].dist;
+      ii[r][e] = lists[r][e].id;
+    }
+    dp[r] = dd[r].data();
+    ip[r] = ii[r].data();
+  }
+  std::vector<float> want_d(nq * k);
+  std::vector<int32_t> want_i(nq * k);
+  merge_topk_lists(m, dp.data(), ip.data(), nullptr, nq, k, want_d.data(), want_i.data());
+
+  auto same = [&](const std::vector<Neighbor>& got) {
+    for (int64_t e = 0; e < nq * k; ++e)
+      if (got[e].dist != want_d[e] || got[e].id != want_i[e]) return false;
+    return true;
+  };
+  // Left fold, right fold, and a tree ((0,1),(2,(3,4))).
+  std::vector<Neighbor> acc = lists[0];
+  for (int r = 1; r < m; ++r) merge_topk_pair(lists[r].data(), acc.data(), nq, k);
+  EXPECT(R, same(acc), "pair merge, left fold differs from the m-way merge");
+  acc = lists[m - 1];
+  for (int r = m - 2; r >= 0; --r) merge_topk_pair(lists[r].data(), acc.data(), nq, k);
+  EXPECT(R, same(acc), "pair merge, right fold differs from the m-way merge");
+  std::vector<Neighbor> a = lists[1], b = lists[4];
+  merge_topk_pair(lists[0].data(), a.data(), nq, k);
+  merge_topk_pair(lists[3].data(), b.data(), nq, k);
+  merge_topk_pair(lists[2].data(), b.data(), nq, k);
+  merge_topk_pair(b.data(), a.data(), nq, k);
+  EXPECT(R, same(a), "pair merge, tree order differs from the m-way merge");
+}
+
 int main() {
   Reporter R("test_topk_merge");
   uint64_t seed = 1;
@@ -108,5 +167,6 @@ int main() {
     for (int k : {1, 10, 33}) random_merge_case(R, m, k, 40, seed++);
   cross_shard_tie(R);
   single_list_and_padding(R);
+  pair_merge_any_order(R);
   return R.finish();
 }

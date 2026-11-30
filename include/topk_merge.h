@@ -63,7 +63,7 @@ inline void merge_topk_lists(int m, const float* const* dists, const int32_t* co
     return static_cast<int32_t>(g);
   };
 
-  std::vector<int> pos(m);
+  std::vector<int> pos(static_cast<size_t>(m));
   for (int64_t q = 0; q < nq; ++q) {
     const int64_t row = q * k;
     std::fill(pos.begin(), pos.end(), 0);
@@ -86,6 +86,29 @@ inline void merge_topk_lists(int m, const float* const* dists, const int32_t* co
       out_ids[row + r] = best_id;
       ++pos[best];
     }
+  }
+}
+
+// Merges two sets of per-query top-k lists that already hold GLOBAL ids:
+// inout[q] = the k smallest of in[q] and inout[q] by result_less. Both
+// inputs are nq x k, each row sorted. This is the combining step of the
+// custom MPI_Op reduction (mpi_topk_op): result_less is a total order, so the
+// step is associative and commutative and any reduction tree gives the same
+// answer.
+inline void merge_topk_pair(const Neighbor* in, Neighbor* inout, int64_t nq, int k) {
+  std::vector<Neighbor> merged(static_cast<size_t>(k));
+  for (int64_t q = 0; q < nq; ++q) {
+    const Neighbor* a = in + q * k;
+    Neighbor* b = inout + q * k;
+    int i = 0, j = 0;
+    for (int r = 0; r < k; ++r) {
+      // i + j == r < k, so at least one list still has entries.
+      if (j >= k || (i < k && !result_less(b[j], a[i])))
+        merged[r] = a[i++];
+      else
+        merged[r] = b[j++];
+    }
+    std::copy(merged.begin(), merged.end(), b);
   }
 }
 

@@ -31,6 +31,6 @@ echo "host compiler: $(g++ --version | head -n 1)"
 echo "OPENMPI_ROOT=${OPENMPI_ROOT:-<unset>}"
 
 make hello
-mpirun -bind-to none -n "$SLURM_NTASKS" ./bin/hello_gpu
+mpirun --bind-to none -n "$SLURM_NTASKS" ./bin/hello_gpu
 
 make test

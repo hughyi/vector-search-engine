@@ -21,9 +21,9 @@ module load cuda
 set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
 
-# [CSCI596: hmd lecture] one core per OpenMP thread; -bind-to none.
+# [CSCI596: hmd lecture] one core per OpenMP thread; --bind-to none.
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 
 source scripts/slurm/job_header.sh
 [ -x bin/vsearch ] || { echo "bin/vsearch is missing: run 'make vsearch' on a login node first" >&2; exit 1; }
-mpirun -bind-to none -n "$SLURM_NTASKS" ./bin/vsearch --mode rank-per-node --gpus-per-rank 2 "$@"
+mpirun --bind-to none -n "$SLURM_NTASKS" ./bin/vsearch --mode rank-per-node --gpus-per-rank 2 "$@"

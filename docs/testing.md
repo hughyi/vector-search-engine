@@ -10,11 +10,13 @@ Every result list is ordered by **(distance, id)**: ties between equally distant
 | 2 | Kernels v1 and v2 match v0; v3 and v4 (matrix-multiplication form) reach recall ≥ 0.999 against the CPU search | not yet |
 | 3 | Top-k kernels t1 and t2 return the same ids as t0 | t0 against a CPU sort written; t1 and t2 not yet |
 | 4 | Bit-identical results for any chunk and batch size | written |
-| 5 | Same ids on 1 GPU, 2 GPUs and 2 nodes × 2 GPUs | not yet |
+| 5 | Same ids and distances on 1 GPU, 2 GPUs, 2 ranks and 2 nodes | passes with the CPU backend on one machine; GPU and two-node runs written |
 | 6 | SIFT1M: recall@10 = 1.0 against the ground truth that ships with it | written |
-| 7 | `MPI_Gather` and the custom `MPI_Op` merge give the same results | not yet |
+| 7 | `MPI_Gather` and the custom `MPI_Op` merge give the same results | passes with the CPU backend on one machine; GPU run written |
 
 "Written" means the test exists and is waiting for its first run on a GPU.
+
+Tests 5 and 7 run the whole engine several times on the same data, split in different ways, and compare the output files byte for byte (`tests/test_engine.sh`). With `--backend cpu`, where each shard is searched by the CPU reference, they run on any machine with MPI; `sbatch scripts/slurm/test_engine.sl` runs them on GPUs.
 
 ## Why test 6 counts ties
 

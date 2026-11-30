@@ -3,7 +3,7 @@
 A search engine that finds the most similar items in a database of millions of vectors, with the work split across several GPUs and computers. Written from scratch in C++/CUDA, MPI and OpenMP for USC's CSCI 596 (Scientific Computing and Visualization) and run on the university's Discovery cluster with NVIDIA A100 GPUs.
 
 > [!NOTE]
-> **Work in progress.** The single-GPU search is written and waiting for its first run on a GPU. The multi-GPU engine is next. There are no performance numbers yet.
+> **Work in progress.** The single-GPU search and the multi-GPU engine are written. The engine's MPI and OpenMP side already gives identical results however the database is split, tested with a CPU stand-in for the GPUs; nothing has run on a GPU yet. There are no performance numbers yet.
 
 ## What it does
 
@@ -77,9 +77,13 @@ module purge; module load usc; module load cuda
 make test                              # CPU tests
 bash scripts/data/download_sift1m.sh   # SIFT1M into /scratch1/$USER, linked as ./data
 sbatch scripts/slurm/test_gpu.sl       # GPU tests on one A100
+sbatch scripts/slurm/test_engine.sl    # the engine: same results on 1 or 2 GPUs and ranks
+make vsearch                           # the engine, bin/vsearch
+sbatch scripts/slurm/vsearch_1node.sl --base data/sift1m/base.fbin \
+       --query data/sift1m/query.fbin --gt data/sift1m/gt.ibin --k 10
 ```
 
-`scripts/check_env.sh` and `scripts/slurm/env_check.sl` check the toolchain, and [`scripts/slurm/`](scripts/slurm/) has job scripts for one node, two nodes and one process per GPU. On a laptop only the CPU parts build (on macOS: `make test CXX=g++-16`).
+`bin/vsearch --help` lists the options. `scripts/check_env.sh` and `scripts/slurm/env_check.sl` check the toolchain, and [`scripts/slurm/`](scripts/slurm/) has job scripts for one node, two nodes and one process per GPU. Without a GPU, `make vsearch-cpu` builds the same engine with a CPU stand-in for the GPUs (`--backend cpu`); on macOS add `CXX=g++-16`.
 
 ## Course concepts in the code
 
@@ -92,14 +96,19 @@ The course's parallel-computing patterns appear in the code where they are used,
 | Block decomposition and thread interleaving on a 2D grid (`pdf.cu`) | distance [kernel v0](src/kernels/distance.cu#L42): `blockIdx.x` over queries, `blockIdx.y` over database rows |
 | `__constant__` memory and `cudaMemcpyToSymbol` (`pdf.cu`) | the vector dimension in [`c_dim`](src/kernels/distance.cu#L21) |
 | Grid-stride loops (`pi.cu`: `i += nthreads*nblocks`) | [norms](src/kernels/norms.cu#L9) and the [top-k helper kernels](src/kernels/topk.cu#L30) |
-| Data privatization (`hpi.c`, `hmd.c`) | per-thread heaps in [`cpu_knn`](src/cpu_ref.cpp#L25) |
-| Padding against false sharing | [`Timings`](include/common.h#L100) fills exactly one 64-byte cache line |
+| Data privatization (`hpi.c`, `hmd.c`) | per-thread heaps in [`cpu_knn`](src/cpu_ref.cpp#L25), per-thread result buffers in the [engine](src/engine.cpp#L235) |
+| Padding against false sharing | [`Timings`](include/common.h#L100) and the engine's [thread clocks](src/engine.cpp#L60) fill one 64-byte cache line each |
 | Order-invariant results | the (distance, id) order in [`result_less`](include/topk_merge.h#L35) |
-| MapReduce: each part's top-k is the map, merging is the reduce | [`merge_topk_lists`](include/topk_merge.h#L53) |
+| MapReduce: each part's top-k is the map, merging is the reduce | [`merge_topk_lists`](include/topk_merge.h#L53), [in the engine](src/engine.cpp#L282) |
 | Validation against the serial code (`hmd`) | [`tests/test_cpu_ref.cpp`](tests/test_cpu_ref.cpp) |
-| One MPI process per node, one OpenMP thread per GPU (`pi3.cu`) | [`hello_gpu.cu`](tests/hello_gpu.cu#L59), [`vsearch_1node.sl`](scripts/slurm/vsearch_1node.sl) |
-| Node-local rank via `MPI_Comm_split_type` (fix for `hypi_setdevice.cu`) | [`hello_gpu.cu`](tests/hello_gpu.cu#L40), [`vsearch_rank_per_gpu.sl`](scripts/slurm/vsearch_rank_per_gpu.sl) |
-| `mpirun -bind-to none`, `--cpus-per-task` (`hmd`) | every script in [`scripts/slurm/`](scripts/slurm/) |
+| One MPI process per node, one OpenMP thread per GPU, `cudaSetDevice(tid)` (`pi3.cu`) | the engine's [device choice](src/engine.cpp#L106) and [shards](src/engine.cpp#L217), [`vsearch_1node.sl`](scripts/slurm/vsearch_1node.sl) |
+| Node-local rank via `MPI_Comm_split_type` (fix for `hypi_setdevice.cu`) | [rank-per-gpu mode](src/engine.cpp#L112), [`vsearch_rank_per_gpu.sl`](scripts/slurm/vsearch_rank_per_gpu.sl) |
+| One OpenMP parallel region for the whole run, synchronized with `barrier`/`master` (`hmdm.c`) | [the engine's main loop](src/engine.cpp#L207) |
+| `MPI_Bcast`, `MPI_Gather`, `MPI_Reduce` with a user-defined `MPI_Op` | [query broadcast](src/engine.cpp#L266), [result gather or reduce](src/engine.cpp#L304), [the top-k `MPI_Op`](include/mpi_topk_op.h#L3), slowest rank by [`MPI_MAX`](src/engine.cpp#L342) |
+| Compute and communication time reported separately ("CPU & COMT", `hmd`) | [engine report](src/engine.cpp#L383) |
+| Parameters as command-line flags (`hmdarg.c`) | [`options.h`](include/options.h#L3) |
+| Theoretical peak performance | [`gpu_peak`](include/shard_searcher.h#L39), printed for every GPU at start |
+| `mpirun -bind-to none`, `--cpus-per-task` (`hmd`) | every script in [`scripts/slurm/`](scripts/slurm/), spelled `--bind-to none` (Open MPI 5 misreads the single dash) |
 
 ---
 

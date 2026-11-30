@@ -8,8 +8,8 @@ nvidia-smi --query-gpu=index,name,memory.total,pci.bus_id --format=csv,noheader 
 # rank-per-gpu ranks on one node may all see both GPUs (the hypi_setdevice.cu
 # placement problem), which is why that mode picks the GPU by node-local rank.
 if command -v mpirun > /dev/null 2>&1; then
-  mpirun -bind-to none -n "${SLURM_NTASKS:-1}" bash -c \
-    'echo "rank ${OMPI_COMM_WORLD_RANK:-?} on $(hostname): CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-<unset>}"' \
+  mpirun --bind-to none -n "${SLURM_NTASKS:-1}" bash -c \
+    'echo "rank ${OMPI_COMM_WORLD_RANK:-?} on $(hostname): $(nproc) usable cores, CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-<unset>}"' \
     || echo "mpirun probe failed (diagnostic only)"
 else
   echo "mpirun not on PATH; CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-<unset>}"

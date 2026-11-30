@@ -6,7 +6,8 @@
 #                  includes SIFT1M recall when $(SIFT_DIR)/base.fbin exists
 #   make gpu-tests build the GPU tests without running them
 #   make hello     MPI + OpenMP + CUDA + cuBLAS toolchain check (needs nvcc, MPI)
-#   make vsearch   the distributed engine (not written yet)
+#   make vsearch   the distributed engine, bin/vsearch (needs nvcc and MPI)
+#   make vsearch-cpu  the same engine without CUDA (--backend cpu only), for laptops
 #   make e1        E1 experiments (not written yet)
 #   make clean
 #
@@ -46,13 +47,14 @@ BIN   := bin
 INC   := -Iinclude
 
 # Host (CPU) sources shared by the engine and the tests.
-HOST_SRCS := src/io.cpp src/cpu_ref.cpp
+HOST_SRCS := src/io.cpp src/cpu_ref.cpp src/options.cpp src/results_csv.cpp src/cpu_searcher.cpp
 HOST_OBJS := $(HOST_SRCS:%.cpp=$(BUILD)/%.o)
 
-TEST_SRCS := tests/test_io.cpp tests/test_cpu_ref.cpp tests/test_topk_merge.cpp
+TEST_SRCS := tests/test_io.cpp tests/test_cpu_ref.cpp tests/test_topk_merge.cpp \
+             tests/test_options.cpp tests/test_results_csv.cpp
 TEST_BINS := $(TEST_SRCS:tests/%.cpp=$(BIN)/tests/%)
 
-.PHONY: all tests test gpu-tests test-gpu hello vsearch e1 clean
+.PHONY: all tests test gpu-tests test-gpu hello vsearch vsearch-cpu e1 clean
 .DEFAULT_GOAL := all
 
 all: tests
@@ -114,8 +116,28 @@ $(BIN)/hello_gpu: tests/hello_gpu.cu include/common.h
 
 hello: $(BIN)/hello_gpu
 
-vsearch:
-	@echo "bin/vsearch will be built from src/engine.cu, which is not written yet." && exit 1
+# ---- the engine ----
+# engine.cpp and mpi_topk_op.cpp need mpi.h; they are compiled by $(CXX) like
+# the other host sources. bin/vsearch links the CUDA backend with nvcc;
+# bin/vsearch-cpu links a stub instead and needs no CUDA.
+ENGINE_SRCS := src/engine.cpp src/mpi_topk_op.cpp
+ENGINE_OBJS := $(ENGINE_SRCS:%.cpp=$(BUILD)/%.o)
+# OMPI/MPICH_SKIP_MPICXX: keep the deprecated MPI C++ bindings out, so -lmpi
+# is enough to link even if Open MPI was built with them.
+$(ENGINE_OBJS): INC += $(MPI_INC) -DOMPI_SKIP_MPICXX -DMPICH_SKIP_MPICXX
+
+$(BIN)/vsearch: $(ENGINE_OBJS) $(BUILD)/src/gpu_searcher.o $(CUDA_OBJS) $(HOST_OBJS)
+	@mkdir -p $(dir $@)
+	$(NVCC) $(NVCCFLAGS) $^ -o $@ $(MPI_LIB) $(CUDA_LIBS)
+
+$(BIN)/vsearch-cpu: $(ENGINE_OBJS) $(BUILD)/src/gpu_stub.o $(HOST_OBJS)
+	@mkdir -p $(dir $@)
+	$(CXX) $(OMPFLAGS) $(LDFLAGS) $^ $(MPI_LIB) $(LDLIBS) -o $@
+
+.SECONDARY: $(ENGINE_OBJS) $(BUILD)/src/gpu_searcher.o $(BUILD)/src/gpu_stub.o
+
+vsearch: $(BIN)/vsearch
+vsearch-cpu: $(BIN)/vsearch-cpu
 
 e1:
 	@echo "The E1 programs (e1/) are not written yet." && exit 1
@@ -123,4 +145,4 @@ e1:
 clean:
 	rm -rf $(BUILD) $(BIN)
 
--include $(HOST_OBJS:.o=.d) $(TEST_SRCS:%.cpp=$(BUILD)/%.d)
+-include $(HOST_OBJS:.o=.d) $(TEST_SRCS:%.cpp=$(BUILD)/%.d) $(ENGINE_OBJS:.o=.d) $(BUILD)/src/gpu_stub.d
