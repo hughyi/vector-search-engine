@@ -1,0 +1,32 @@
+# build output
+bin/
+build/
+*.o
+*.d
+
+# job logs (keep the directory: Slurm cannot create it)
+logs/*
+!logs/.gitkeep
+
+# data lives in /scratch1/$USER; ./data is a symlink to it (root only:
+# a bare "data" would also hide scripts/data/)
+/data
+*.fbin
+*.ibin
+*.fvecs
+*.ivecs
+*.tar.gz
+
+# profiler output
+*.nsys-rep
+*.qdrep
+*.ncu-rep
+*.sqlite
+
+# python / editors / tools
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.DS_Store
+.vscode/
+.omc/
