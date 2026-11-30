@@ -1,5 +1,5 @@
-// search_gpu.h -- single-GPU search (section 6.3): the one function the
-// distributed engine calls on each GPU. Keep this interface stable.
+// search_gpu.h -- single-GPU search: the one function the distributed
+// engine calls on each GPU. Keep this interface stable.
 #pragma once
 
 #include <cstddef>
@@ -15,7 +15,7 @@ struct SearchParams {
   int base_chunk = 1 << 20;          // database rows per tile (bounds tile memory)
   KernelVer kernel = KernelVer::V0;  // distance kernel (implemented: v0)
   TopkVer topk = TopkVer::T0;        // per-tile top-k (implemented: t0)
-  int n_streams = 1;                 // 1 (two-stream overlap arrives in Phase 7)
+  int n_streams = 1;                 // 1 (2 = overlap copies with compute: not yet)
 };
 
 constexpr int kMaxK = 1024;

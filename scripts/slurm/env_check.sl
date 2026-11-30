@@ -1,5 +1,5 @@
 #!/bin/bash
-# Phase 0 toolchain check on a GPU node, in the rank-per-node shape:
+# Toolchain check on a GPU node, in the rank-per-node shape:
 #   1. builds bin/hello_gpu with nvcc + MPI + OpenMP + cuBLAS (the course's compile line)
 #   2. runs it: one OpenMP thread per GPU, cudaSetDevice(tid), a small kernel and a cuBLAS handle
 #   3. builds and runs the CPU tests with the compute node's compiler

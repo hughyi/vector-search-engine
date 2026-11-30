@@ -1,9 +1,9 @@
 // topk.cu -- per-row top-k of a distance tile, and the running top-k merge
 // across base chunks.
 //
-//   t0  sort every row with CUB, keep the first k   (this file, Phase 1)
-//   t1  one warp per row, warp-shuffle bitonic merge (Phase 6)
-//   t2  one block per row, shared-memory bitonic     (Phase 6)
+//   t0  sort every row with CUB, keep the first k     (implemented)
+//   t1  one warp per row, warp-shuffle bitonic merge  (not yet)
+//   t2  one block per row, shared-memory bitonic      (not yet)
 //
 // [CSCI596: order-invariant summation] Every version returns each row in
 // (dist, id) order, ties broken by the smaller id (result_less), so results
@@ -147,7 +147,7 @@ size_t t0_temp_bytes(int rows, int cols) {
 // double buffer in temp). The DoubleBuffer overload could reuse the tile as
 // one of the buffers; t0 is the baseline, so it stays the simple version.
 // Above 500 rows CUB also syncs the stream once per call (it copies segment
-// group sizes to the host), so t0 cannot overlap with copies (Phase 7).
+// group sizes to the host), so t0 cannot overlap with copies on another stream.
 void launch_topk_t0(const float* d_tile, int rows, int cols, int k, const T0Scratch& s,
                     float* d_out_dist, int32_t* d_out_ids, cudaStream_t stream) {
   if (rows <= 0) return;

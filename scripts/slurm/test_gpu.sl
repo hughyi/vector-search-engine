@@ -1,5 +1,5 @@
 #!/bin/bash
-# Phase 1 single-GPU tests on one A100:
+# Single-GPU tests on one A100 (test numbers as in the README):
 #   bin/tests/test_search_gpu   tests 1, 3, 4 and edge cases on generated data
 #   bin/tests/sift_recall       test 6 on SIFT1M (skipped if data/sift1m is missing;
 #                               bash scripts/data/download_sift1m.sh on a login node)

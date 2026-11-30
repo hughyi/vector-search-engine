@@ -6,8 +6,8 @@
 #                  includes SIFT1M recall when $(SIFT_DIR)/base.fbin exists
 #   make gpu-tests build the GPU tests without running them
 #   make hello     MPI + OpenMP + CUDA + cuBLAS toolchain check (needs nvcc, MPI)
-#   make vsearch   the engine (Phase 2)
-#   make e1        E1 experiments (Phase 4)
+#   make vsearch   the distributed engine (not written yet)
+#   make e1        E1 experiments (not written yet)
 #   make clean
 #
 # Discovery:  module purge; module load usc; module load cuda; make test
@@ -115,10 +115,10 @@ $(BIN)/hello_gpu: tests/hello_gpu.cu include/common.h
 hello: $(BIN)/hello_gpu
 
 vsearch:
-	@echo "bin/vsearch is built from src/engine.cu, which arrives in Phase 2." && exit 1
+	@echo "bin/vsearch will be built from src/engine.cu, which is not written yet." && exit 1
 
 e1:
-	@echo "The E1 programs (e1/) arrive in Phase 4." && exit 1
+	@echo "The E1 programs (e1/) are not written yet." && exit 1
 
 clean:
 	rm -rf $(BUILD) $(BIN)

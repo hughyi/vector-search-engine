@@ -1,10 +1,10 @@
 // distance.cu -- squared-L2 distance tiles: the optimization ladder.
 //
-//   v0  direct per-pair loop on a 2D grid (this file, Phase 1)
-//   v1  shared-memory tiles            (Phase 3)
-//   v2  register blocking              (Phase 3)
-//   v3  cuBLAS GEMM form               (Phase 3)
-//   v4  v3 in fp16 on tensor cores     (Phase 6)
+//   v0  direct per-pair loop on a 2D grid   (implemented)
+//   v1  shared-memory tiles                 (not yet)
+//   v2  register blocking                   (not yet)
+//   v3  cuBLAS GEMM form                    (not yet)
+//   v4  v3 in fp16 on tensor cores          (not yet)
 // Every version stays selectable: the ladder itself is a result (E2).
 #include <algorithm>
 

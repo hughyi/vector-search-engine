@@ -20,7 +20,7 @@ constexpr int32_t kNoId = -1;
 constexpr float kNoDist = std::numeric_limits<float>::infinity();
 
 // One result. The {float, int} layout matches MPI_FLOAT_INT, so arrays of
-// Neighbor can be sent or reduced by MPI directly (custom MPI_Op, Phase 7).
+// Neighbor can be sent or reduced by MPI directly (e.g. by a custom MPI_Op).
 struct Neighbor {
   float dist;
   int32_t id;

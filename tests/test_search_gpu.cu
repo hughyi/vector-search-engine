@@ -1,9 +1,9 @@
-// test_search_gpu.cu -- section 8 tests on one GPU (Phase 1).
+// test_search_gpu.cu -- correctness tests on one GPU (numbers as in the README).
 //
 //   test 1  v0 + t0 vs the CPU reference on the Test1Config data: ids exact,
 //           distances within 1e-4 relative
-//   test 3  the top-k step alone vs a CPU sort, on tiles full of ties. Phase 6
-//           adds t1/t2 to kTopkVersions, which makes this "same ids as t0"
+//   test 3  the top-k step alone vs a CPU sort, on tiles full of ties. When t1/t2
+//           exist they join kTopkVersions, which makes this "same ids as t0"
 //   test 4  results bit-identical for many query_batch / base_chunk values,
 //           including chunks smaller than k and chunks of one row
 //   also    exact ties across chunk boundaries (integer-valued data), batches
@@ -30,7 +30,7 @@ using namespace vs_test;
 
 namespace {
 
-// Top-k versions checked by the tile test (test 3). Phase 6 adds T1, T2.
+// Top-k versions checked by the tile test (test 3); add T1, T2 when they exist.
 const TopkVer kTopkVersions[] = {TopkVer::T0};
 
 // A device copy of a host vector, freed at scope exit.

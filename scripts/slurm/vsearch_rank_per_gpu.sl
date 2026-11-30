@@ -5,7 +5,7 @@
 # choice is right however mpirun places ranks -- the fix for the
 # "ranks 0 & 2 on the same node" problem.
 #
-# TO VERIFY in Phase 7: mpirun starts its per-node daemons with srun, which may
+# TO VERIFY when rank-per-gpu mode is implemented: mpirun starts its per-node daemons with srun, which may
 # inherit --gpus-per-task=1 and leave each node's ranks with ONE visible GPU
 # (job_header.sh prints CUDA_VISIBLE_DEVICES per rank). If so, request the GPUs
 # per node instead: --gpus-per-node=2 (or --gres=gpu:2) in place of --gpus-per-task=1.

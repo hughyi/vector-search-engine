@@ -1,4 +1,4 @@
-// search_gpu.cu -- chunked single-GPU search (section 6.3).
+// search_gpu.cu -- chunked single-GPU search (see search_gpu.h).
 //
 // The full nq x nb distance matrix never exists (the memory wall): queries go
 // in batches, the database in chunks, and each (batch, chunk) tile is reduced
@@ -124,9 +124,9 @@ void check_device(const SearchWorkspace* ws) {
 
 void require_implemented(KernelVer kv, TopkVer tv) {
   VS_REQUIRE(kv == KernelVer::V0, std::string("distance kernel ") + to_string(kv) +
-                                      " is not implemented yet (v1-v3: Phase 3, v4: Phase 6)");
+                                      " is not implemented yet (available: v0)");
   VS_REQUIRE(tv == TopkVer::T0,
-             std::string("top-k ") + to_string(tv) + " is not implemented yet (Phase 6)");
+             std::string("top-k ") + to_string(tv) + " is not implemented yet (available: t0)");
 }
 
 // t0 scratch for a rows x cols tile.
@@ -190,7 +190,7 @@ void search_gpu(const float* d_queries, int nq, const float* d_base, const float
              "shard-local ids are int32: nb must be < 2^31");
   VS_REQUIRE(p.k >= 1 && p.k <= kMaxK, "k must be in 1.." + std::to_string(kMaxK));
   VS_REQUIRE(p.query_batch >= 1 && p.base_chunk >= 1, "query_batch and base_chunk must be >= 1");
-  VS_REQUIRE(p.n_streams == 1, "n_streams = 2 arrives in Phase 7");
+  VS_REQUIRE(p.n_streams == 1, "n_streams = 2 is not implemented yet");
   require_implemented(p.kernel, p.topk);
   if (nq == 0) return;
 

@@ -1,5 +1,5 @@
 // test_util.h -- tiny test harness shared by the CPU tests now and the GPU
-// tests later (Phase 1 plugs the v0 kernel into the same test-1 setup).
+// tests (test_search_gpu runs the v0 kernel on the same test-1 setup).
 #pragma once
 
 #include <algorithm>
@@ -53,7 +53,7 @@ inline void fill_uniform(float* x, size_t n, uint64_t seed) {
     x[i] = static_cast<float>(rng() >> 40) * (1.0f / 16777216.0f);  // 24 bits -> [0, 1)
 }
 
-// Section 8, test 1: random data, fixed seeds.
+// Correctness test 1 (README): random data, fixed seeds.
 struct Test1Config {
   int64_t nq = 100;
   int64_t nb = 10000;
