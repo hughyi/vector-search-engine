@@ -113,27 +113,6 @@ Below the numbered tests, `make test` also checks the foundations on CPU:
 - [x] Near-tie handling: a float stand-in for v0 passes test 1 exactly, and near-tie swaps are told apart from real id bugs
 - [x] Python data converters cross-checked against the C++ readers
 
-## Roadmap
-
-**Minimum** — a complete project on its own
-
-- [x] Foundations: I/O, CPU reference, tests, Slurm scripts, SIFT1M pipeline
-- [ ] Single-GPU search: v0 distance kernel, t0 top-k, chunked tiles *(written, first GPU run pending)*
-- [ ] Distributed engine: MPI + OpenMP, 1 node × 2 GPUs, then 2 nodes
-- [ ] Kernels v1–v3, FAISS baseline, E2
-- [ ] E1: cell lists in high dimensions
-- [ ] Demo: text and image search over COCO with CLIP embeddings
-
-**Target**
-
-- [ ] Warp- and block-level top-k, fp16 kernel, Nsight profiling, roofline, E3
-- [ ] DEEP scaling (E4, E5), two CUDA streams, custom `MPI_Op`, rank-per-GPU mode
-- [ ] The embedding space rendered as atoms in OVITO
-
-**Stretch**
-
-- [ ] IVF index and E6
-
 ## Build and run
 
 On Discovery, from a login node:
@@ -182,8 +161,6 @@ This is a CSCI 596 project, and the course's parallel-computing patterns appear 
 | One MPI rank per node, one OpenMP thread per GPU (`pi3.cu`) | [`hello_gpu.cu`](tests/hello_gpu.cu#L59), [`vsearch_1node.sl`](scripts/slurm/vsearch_1node.sl) |
 | Node-local rank via `MPI_Comm_split_type` (fix for `hypi_setdevice.cu`) | [`hello_gpu.cu`](tests/hello_gpu.cu#L40), [`vsearch_rank_per_gpu.sl`](scripts/slurm/vsearch_rank_per_gpu.sl) |
 | `mpirun -bind-to none`, `--cpus-per-task` (`hmd`) | every script in [`scripts/slurm/`](scripts/slurm/) |
-
-Still to come: one OpenMP region around the whole engine (`hmdm.c`), `MPI_Bcast`/`MPI_Gather` and a custom `MPI_Op`, `atomicAdd` histograms (E1), the `lmd.c` linked-list cells (E1, IVF), and strong/weak scaling efficiency (E4, E5).
 
 ## Repository layout
 
