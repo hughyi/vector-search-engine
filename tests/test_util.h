@@ -63,6 +63,18 @@ struct Test1Config {
   uint64_t seed_query = 597;
 };
 
+struct Test1Data {
+  std::vector<float> base, queries;
+};
+inline Test1Data make_test1_data(const Test1Config& c) {
+  Test1Data t;
+  t.base.resize(c.nb * c.d);
+  t.queries.resize(c.nq * c.d);
+  fill_uniform(t.base.data(), t.base.size(), c.seed_base);
+  fill_uniform(t.queries.data(), t.queries.size(), c.seed_query);
+  return t;
+}
+
 // Serial brute force by full sort: an implementation independent of cpu_knn's
 // heap and OpenMP loop, used to validate the reference itself.
 inline void naive_knn(const float* base, int64_t nb, const float* queries, int64_t nq, int d,

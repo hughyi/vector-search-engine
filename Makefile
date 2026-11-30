@@ -1,7 +1,10 @@
 # Makefile -- Distributed GPU vector search engine (CSCI 596)
 #
-#   make test      build and run the correctness tests (CPU-only in Phase 0)
-#   make tests     build the tests without running them
+#   make test      build and run the CPU correctness tests (no GPU needed)
+#   make tests     build the CPU tests without running them
+#   make test-gpu  build and run the single-GPU tests (needs nvcc and a GPU);
+#                  includes SIFT1M recall when $(SIFT_DIR)/base.fbin exists
+#   make gpu-tests build the GPU tests without running them
 #   make hello     MPI + OpenMP + CUDA + cuBLAS toolchain check (needs nvcc, MPI)
 #   make vsearch   the engine (Phase 2)
 #   make e1        E1 experiments (Phase 4)
@@ -20,7 +23,9 @@ PYTHON    ?= python3
 CXXSTD    := -std=c++17
 CXXFLAGS  ?= -O3 -Wall -Wextra
 OMPFLAGS  := -fopenmp
-NVCCFLAGS ?= -O3 -arch=$(ARCH) $(CXXSTD) -Xcompiler -fopenmp,-Wall
+# -ccbin: nvcc compiles host code with the same compiler as the .cpp objects,
+# so the C++ runtime and libgomp match at link time.
+NVCCFLAGS ?= -ccbin $(CXX) -O3 -arch=$(ARCH) $(CXXSTD) -Xcompiler -fopenmp,-Wall
 CUDA_LIBS ?= -lcublas -lgomp
 
 # MPI as in the course: -I${OPENMPI_ROOT}/include -L${OPENMPI_ROOT}/lib -lmpi.
@@ -47,7 +52,7 @@ HOST_OBJS := $(HOST_SRCS:%.cpp=$(BUILD)/%.o)
 TEST_SRCS := tests/test_io.cpp tests/test_cpu_ref.cpp tests/test_topk_merge.cpp
 TEST_BINS := $(TEST_SRCS:tests/%.cpp=$(BIN)/tests/%)
 
-.PHONY: all tests test hello vsearch e1 clean
+.PHONY: all tests test gpu-tests test-gpu hello vsearch e1 clean
 .DEFAULT_GOAL := all
 
 all: tests
@@ -72,6 +77,35 @@ test: tests
 	   echo "== tests/test_data_scripts.sh"; PYTHON=$(PYTHON) bash tests/test_data_scripts.sh; \
 	 else echo "SKIP tests/test_data_scripts.sh: $(PYTHON) has no numpy"; fi
 	@echo "ALL TESTS PASSED"
+
+# ---- single-GPU search (CUDA) and its tests ----
+CUDA_SRCS     := src/search_gpu.cu src/kernels/norms.cu src/kernels/distance.cu src/kernels/topk.cu
+CUDA_OBJS     := $(CUDA_SRCS:%.cu=$(BUILD)/%.o)
+GPU_TEST_SRCS := tests/test_search_gpu.cu tests/sift_recall.cu
+GPU_TEST_BINS := $(GPU_TEST_SRCS:tests/%.cu=$(BIN)/tests/%)
+SIFT_DIR      ?= data/sift1m
+
+# Headers are listed by hand (nvcc's dependency flags vary across versions).
+$(BUILD)/%.o: %.cu $(wildcard include/*.h) src/kernels/kernels.h tests/test_util.h
+	@mkdir -p $(dir $@)
+	$(NVCC) $(NVCCFLAGS) $(INC) -c $< -o $@
+
+# Static pattern rule: takes precedence over the CPU-test pattern above.
+$(GPU_TEST_BINS): $(BIN)/tests/%: $(BUILD)/tests/%.o $(CUDA_OBJS) $(HOST_OBJS)
+	@mkdir -p $(dir $@)
+	$(NVCC) $(NVCCFLAGS) $^ -o $@ $(CUDA_LIBS)
+
+.SECONDARY: $(CUDA_OBJS) $(GPU_TEST_SRCS:%.cu=$(BUILD)/%.o)
+
+gpu-tests: $(GPU_TEST_BINS)
+
+test-gpu: gpu-tests
+	@echo "== $(BIN)/tests/test_search_gpu"; ./$(BIN)/tests/test_search_gpu
+	@if [ -f $(SIFT_DIR)/base.fbin ]; then \
+	   echo "== $(BIN)/tests/sift_recall"; ./$(BIN)/tests/sift_recall --data $(SIFT_DIR) && \
+	   echo "ALL GPU TESTS PASSED"; \
+	 else echo "SKIP sift_recall: $(SIFT_DIR)/base.fbin not found (bash scripts/data/download_sift1m.sh)"; \
+	   echo "GPU TESTS PASSED, except test 6 (SIFT1M recall), which did not run"; fi
 
 # ---- GPU + MPI ----
 $(BIN)/hello_gpu: tests/hello_gpu.cu include/common.h

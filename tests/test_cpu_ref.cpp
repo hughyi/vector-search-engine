@@ -11,7 +11,8 @@
 //      near-tie is far above float rounding error, so exact ids are expected;
 //      for other seeds, near-tie swaps are recognised as tie-equivalent while
 //      a real id bug is not.
-// Phase 1 adds the v0-vs-reference comparison on the same Test1Config data.
+// The GPU side of test 1 (v0 vs this reference, same Test1Config data) is in
+// tests/test_search_gpu.cu (make test-gpu).
 #include <omp.h>
 
 #include <cmath>
@@ -47,18 +48,6 @@ static void float_knn(const float* base, int64_t nb, const float* queries, int64
       out_ids[q * k + r] = all[r].id;
     }
   }
-}
-
-struct Test1Data {
-  std::vector<float> base, queries;
-};
-static Test1Data make_test1_data(const Test1Config& c) {
-  Test1Data t;
-  t.base.resize(c.nb * c.d);
-  t.queries.resize(c.nq * c.d);
-  fill_uniform(t.base.data(), t.base.size(), c.seed_base);
-  fill_uniform(t.queries.data(), t.queries.size(), c.seed_query);
-  return t;
 }
 
 static void test1_reference(Reporter& R) {
@@ -242,6 +231,7 @@ int main() {
   near_tie_tolerance(R);
   thread_count_invariance(R);
   ties_and_edges(R);
-  std::printf("  test 1 status: CPU reference validated; the v0 comparison is added in Phase 1\n");
+  std::printf("  test 1 status: CPU reference validated; v0 vs this reference runs in "
+              "test_search_gpu (make test-gpu)\n");
   return R.finish();
 }
