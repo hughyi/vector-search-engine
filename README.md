@@ -44,7 +44,7 @@ Physics simulations solve the same problem. A molecular-dynamics code has to fin
 
 What we expect, and what the experiments will test:
 
-1. **Cell lists stop working.** Even with two slices per axis, a 128-dimensional grid has 2<sup>128</sup> ≈ 10<sup>38</sup> boxes, so almost all are empty, and every point has 3<sup>128</sup> ≈ 10<sup>61</sup> neighbouring boxes. Distances between random points also become nearly equal. This is why search libraries use cells shaped by the data (k-means clusters, called IVF) instead of a grid.
+1. **Cell lists stop working.** Even with two slices per axis, a 128-dimensional grid has 2<sup>128</sup> ≈ 10<sup>38</sup> boxes, so almost all are empty, and every point has 3<sup>128</sup> ≈ 10<sup>61</sup> neighbouring boxes. Distances between random points also become nearly equal. Real data should escape this because its points lie near a much lower-dimensional surface (its intrinsic dimension), which is why search libraries can use cells shaped by the data (k-means clusters, called IVF) instead of a grid.
 2. **Splitting the work still works.** Giving each GPU a part of the database and merging small result lists should scale the way splitting space across processors does in a simulation.
 3. **The speed can be explained.** We build the GPU search one optimization at a time, compare it with FAISS (Meta's vector search library), and explain the remaining gap from the hardware's limits with a roofline model.
 
@@ -52,10 +52,10 @@ What we expect, and what the experiments will test:
 
 | | Question | Data |
 | --- | --- | --- |
-| **E1** | At what dimension do cell lists break down? | random points in 2 to 128 dimensions |
+| **E1** | At what dimension do cell lists break down, and how many dimensions does real data actually use? | random points in 2 to 128 dimensions; SIFT1M, DEEP, CLIP |
 | **E2** | How much does each GPU optimization speed up the search, and how close do we get to FAISS? | SIFT1M: 1 million image descriptors, 128 numbers each |
 | **E3** | Which way of picking the k best results on a GPU is fastest? | SIFT1M |
-| **E4** | Does a fixed search get faster with 1, 2 and 4 GPUs? | DEEP: 10 million vectors |
+| **E4** | Does a fixed search get faster with 1, 2 and 4 GPUs, and which serial part limits it (Amdahl's law)? | DEEP: 10 million vectors |
 | **E5** | Does the time stay flat when data and GPUs grow together? | DEEP or generated data |
 | **E6** | How much accuracy do data-shaped cells (IVF) trade for speed, and do uneven clusters slow some GPUs down? | SIFT1M, DEEP |
 
