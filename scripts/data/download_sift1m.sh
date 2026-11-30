@@ -22,9 +22,10 @@ EXPECT_BYTES=168280445
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 DATA_DIR=${1:-${VS_DATA_DIR:-/scratch1/$USER/vsearch-data}}
 PY=${PYTHON:-python3}
+mkdir -p "$DATA_DIR/sift1m"
+DATA_DIR=$(cd "$DATA_DIR" && pwd)  # absolute, so the ./data symlink works from anywhere
 OUT="$DATA_DIR/sift1m"
 TARBALL="$OUT/sift.tar.gz"
-mkdir -p "$OUT"
 
 size_of() { wc -c < "$1" | tr -d ' '; }
 
@@ -50,11 +51,18 @@ find_one() {
   echo "$f"
 }
 
+# Plain assignments, so set -e stops here if find_one fails (an "exit" inside
+# a $(...) passed as an argument would only leave the subshell).
+BASE_F=$(find_one sift_base.fvecs)
+QUERY_F=$(find_one sift_query.fvecs)
+LEARN_F=$(find_one sift_learn.fvecs)
+GT_F=$(find_one sift_groundtruth.ivecs)
+
 CONV="$REPO/scripts/data/fvecs_to_bin.py"
-"$PY" "$CONV" "$(find_one sift_base.fvecs)"        "$OUT/base.fbin"  --expect-n 1000000 --expect-d 128
-"$PY" "$CONV" "$(find_one sift_query.fvecs)"       "$OUT/query.fbin" --expect-n 10000   --expect-d 128
-"$PY" "$CONV" "$(find_one sift_learn.fvecs)"       "$OUT/learn.fbin" --expect-n 100000  --expect-d 128
-"$PY" "$CONV" "$(find_one sift_groundtruth.ivecs)" "$OUT/gt.ibin"    --expect-n 10000   --expect-d 100
+"$PY" "$CONV" "$BASE_F"  "$OUT/base.fbin"  --expect-n 1000000 --expect-d 128
+"$PY" "$CONV" "$QUERY_F" "$OUT/query.fbin" --expect-n 10000   --expect-d 128
+"$PY" "$CONV" "$LEARN_F" "$OUT/learn.fbin" --expect-n 100000  --expect-d 128
+"$PY" "$CONV" "$GT_F"    "$OUT/gt.ibin"    --expect-n 10000   --expect-d 100
 
 # Keep the tarball (can re-extract), drop the 0.6 GB of extracted fvecs.
 [ "${KEEP_FVECS:-0}" = 1 ] || rm -rf "$EXTRACT"
