@@ -33,3 +33,6 @@ Test 6 therefore counts a returned vector as correct when its distance is at mos
 - [x] Merging the top-k lists of several parts, including ties across parts
 - [x] Near ties: a float version of v0 passes test 1 exactly, and swaps of nearly equal neighbours are told apart from real id bugs
 - [x] The Python data converters against the C++ readers
+- [x] E1: every point sits in exactly one cell list; the cell-list recall and the scanned fractions equal a direct count; the parallel pair histogram equals a serial double loop; uniform data in 2, 3 and 5 dimensions comes out as 2, 3 and 5 dimensions (within 15%) with both dimension estimates
+
+`make test-gpu` also checks that E1's GPU pair histogram equals the CPU one count for count (`tests/test_e1_gpu.cu`, written, waiting for its first GPU run).

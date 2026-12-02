@@ -3,7 +3,7 @@
 A search engine that finds the most similar items in a database of millions of vectors, with the work split across several GPUs and computers. Written from scratch in C++/CUDA, MPI and OpenMP for USC's CSCI 596 (Scientific Computing and Visualization) and run on the university's Discovery cluster with NVIDIA A100 GPUs.
 
 > [!NOTE]
-> **Work in progress.** The single-GPU search and the multi-GPU engine are written. The engine's MPI and OpenMP side already gives identical results however the database is split, tested with a CPU stand-in for the GPUs; nothing has run on a GPU yet. There are no performance numbers yet.
+> **Work in progress.** The single-GPU search and the multi-GPU engine are written. The engine's MPI and OpenMP side already gives identical results however the database is split, tested with a CPU stand-in for the GPUs; nothing has run on a GPU yet, so there are no performance numbers yet. The first experiment (E1) is done on the CPU.
 
 ## What it does
 
@@ -59,9 +59,15 @@ What we expect, and what the experiments will test:
 | **E5** | Does the time stay flat when data and GPUs grow together? | DEEP or generated data |
 | **E6** | How much accuracy do data-shaped cells (IVF) trade for speed, and do uneven clusters slow some GPUs down? | SIFT1M, DEEP |
 
-**E1 preliminary result.** With 10,000 uniform random points and two bins per axis, every cell was occupied at 8 dimensions. At 16 dimensions, 85.9% were empty on average across five seeds. At 128 dimensions the mean nearest-to-farthest Euclidean distance ratio was 0.684. Run `make e1` with NumPy and Matplotlib to reproduce the [figure](docs/figures/e1-uniform.png) and [measurements](bench/results/e1-uniform.csv).
+**E1 result: with up to a million points, cell lists fail by 16 dimensions.** We put a grid of cells over uniform random points, as a molecular-dynamics cell list does, and searched it for each query's 10 nearest neighbours, from 2 to 128 dimensions (C++ with OpenMP, [`e1/`](e1/)).
 
-**E1 on SIFT1M.** For 16 neighbors per query, the estimated local dimension averaged 18.7 for SIFT descriptors and 57.0 for uniform 128-dimensional points. Each of five seeds used 10,000 reference vectors and 512 separate queries per dataset. The gap persisted at 8 and 32 neighbors. These estimates describe neighborhoods at the sampled scale. DEEP and CLIP remain open. See the [figure](docs/figures/sift-dimension.png) and [measurements](bench/results/e1-sift.csv). Reproduce the CSV with `python3 e1/sift_dimension.py data/sift1m/base.fbin > bench/results/e1-sift.csv` after preparing SIFT1M.
+- Searching only the query's own cell finds fewer than half of the true neighbours from 5 to 10 dimensions on, depending on the number of points and cells.
+- Searching the neighbouring cells as well finds them longer (below half only from d = 14, 17 and 20), but the number of neighbouring cells grows exponentially: about 2.5<sup>d</sup> in our grid (3<sup>d</sup> in a periodic box as in MD). From d = 11, 13 and 16 (for 10<sup>4</sup>, 10<sup>5</sup> and 10<sup>6</sup> points) there are more cells to look up than points to compare, so the cell list does at least as much work as checking every point. At 128 dimensions it would pay off only with more than 2.5<sup>128</sup> ≈ 10<sup>51</sup> points.
+- Distances become alike: with 10,000 points, the closest point is 0.005 of the farthest one's distance in 2 dimensions and 0.68 in 128.
+
+<img src="docs/figures/e1_cells.png" width="760" alt="Four panels against the dimension: points per occupied cell drop to one; recall of the own-cell search drops below one half between 5 and 10 dimensions; recall of the neighbour-cell search drops later; the neighbour cells outnumber the points at d = 11, 13 and 16.">
+
+Real data uses far fewer dimensions than it has. From 10,000-point samples, SIFT1M's 128 numbers behave like about 9 dimensions by the correlation dimension (how the count of close pairs grows with distance) and about 19 by a nearest-neighbour estimate (Levina-Bickel), against 52 and 57 for uniform 128-dimensional points. The uniform estimates stay below 128 only because 10,000 points are too few to reveal that many dimensions, and SIFT1M's 9 may be held down by the sample size too; a GPU run with 100,000 points will check both. Even so, real data sits close to where grids already fail, which is why vector search uses cells shaped by the data (IVF) instead. DEEP and CLIP are still to be measured. See also the [distance](docs/figures/e1_concentration.png) and [dimension](docs/figures/e1_intrinsic_dim.png) figures; every number comes from `bench/results/e1_*.csv`.
 
 The optimization steps measured in E2 are a straightforward kernel (v0), shared-memory tiling (v1), register blocking (v2), the distance rewritten as a matrix multiplication with cuBLAS (v3), and v3 in half precision on tensor cores (v4). Every version stays in the code behind a command-line flag.
 
@@ -87,6 +93,8 @@ sbatch scripts/slurm/vsearch_1node.sl --base data/sift1m/base.fbin \
        --query data/sift1m/query.fbin --gt data/sift1m/gt.ibin --k 10
 ```
 
+E1 runs on any machine with OpenMP: `make e1 && bash e1/run_e1.sh` writes `bench/results/e1_*.csv`, and `python3 viz/plots.py` draws the figures from them. `make e1-gpu` builds the GPU version of the pair histogram.
+
 `bin/vsearch --help` lists the options. `scripts/check_env.sh` and `scripts/slurm/env_check.sl` check the toolchain, and [`scripts/slurm/`](scripts/slurm/) has job scripts for one node, two nodes and one process per GPU. Without a GPU, `make vsearch-cpu` builds the same engine with a CPU stand-in for the GPUs (`--backend cpu`); on macOS add `CXX=g++-16`.
 
 ## Course concepts in the code
@@ -97,14 +105,17 @@ The course's parallel-computing patterns appear in the code where they are used,
 | --- | --- |
 | Offset decomposition (`pi3.cu`: `offset = (NUM_DEVICE*myid + mpid)*nbin`) | [`shard_range`](include/common.h#L158); each process reads only its own part of the file in [`read_bin_rows`](src/io.cpp#L163) |
 | Last block takes the remainder (`pdf.cu`) | [`shard_range`](include/common.h#L158), the blocks of [kernel v0](src/kernels/distance.cu#L48), the last database chunk in [`search_gpu`](src/search_gpu.cu#L237) |
-| Block decomposition and thread interleaving on a 2D grid (`pdf.cu`) | distance [kernel v0](src/kernels/distance.cu#L42): `blockIdx.x` over queries, `blockIdx.y` over database rows |
-| `__constant__` memory and `cudaMemcpyToSymbol` (`pdf.cu`) | the vector dimension in [`c_dim`](src/kernels/distance.cu#L21) |
+| Block decomposition and thread interleaving on a 2D grid (`pdf.cu`) | distance [kernel v0](src/kernels/distance.cu#L42): `blockIdx.x` over queries, `blockIdx.y` over database rows; E1's [pair-distance histogram](e1/pair_dist_hist.cu#L26), `pdf.cu` itself taken to d dimensions |
+| Race condition fixed with `atomicAdd` (`pdf.cu` histogram) | the bins of E1's [pair-distance histogram](e1/pair_dist_hist.cu#L41) |
+| `__constant__` memory and `cudaMemcpyToSymbol` (`pdf.cu`) | the vector dimension in [`c_dim`](src/kernels/distance.cu#L21) and in the [E1 histogram](e1/pair_dist_hist.cu#L18) |
+| Linked-list cell method (`lmd.c`: `head[]`, `lscl[]`) | E1's [cell list in d dimensions](e1/cells.cpp#L75), over the occupied cells only because `head[]` would need m<sup>d</sup> entries |
 | Grid-stride loops (`pi.cu`: `i += nthreads*nblocks`) | [norms](src/kernels/norms.cu#L9) and the [top-k helper kernels](src/kernels/topk.cu#L30) |
-| Data privatization (`hpi.c`, `hmd.c`) | per-thread heaps in [`cpu_knn`](src/cpu_ref.cpp#L25), per-thread result buffers in the [engine](src/engine.cpp#L235) |
+| Data privatization (`hpi.c`, `hmd.c`) | per-thread heaps in [`cpu_knn`](src/cpu_ref.cpp#L25), per-thread result buffers in the [engine](src/engine.cpp#L235), per-thread histograms in E1's [CPU pair histogram](e1/pairs.cpp#L21) |
+| OpenMP `reduction` clause (`hpi.c`) | E1's [per-query recall sums](e1/cells.cpp#L165) |
 | Padding against false sharing | [`Timings`](include/common.h#L100) and the engine's [thread clocks](src/engine.cpp#L60) fill one 64-byte cache line each |
 | Order-invariant results | the (distance, id) order in [`result_less`](include/topk_merge.h#L35) |
 | MapReduce: each part's top-k is the map, merging is the reduce | [`merge_topk_lists`](include/topk_merge.h#L53), [in the engine](src/engine.cpp#L282) |
-| Validation against the serial code (`hmd`) | [`tests/test_cpu_ref.cpp`](tests/test_cpu_ref.cpp) |
+| Validation against the serial code (`hmd`) | [`tests/test_cpu_ref.cpp`](tests/test_cpu_ref.cpp); the GPU pair histogram must equal the CPU one count for count ([`tests/test_e1_gpu.cu`](tests/test_e1_gpu.cu)) |
 | One MPI process per node, one OpenMP thread per GPU, `cudaSetDevice(tid)` (`pi3.cu`) | the engine's [device choice](src/engine.cpp#L106) and [shards](src/engine.cpp#L217), [`vsearch_1node.sl`](scripts/slurm/vsearch_1node.sl) |
 | Node-local rank via `MPI_Comm_split_type` (fix for `hypi_setdevice.cu`) | [rank-per-gpu mode](src/engine.cpp#L112), [`vsearch_rank_per_gpu.sl`](scripts/slurm/vsearch_rank_per_gpu.sl) |
 | One OpenMP parallel region for the whole run, synchronized with `barrier`/`master` (`hmdm.c`) | [the engine's main loop](src/engine.cpp#L207) |

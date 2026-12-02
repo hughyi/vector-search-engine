@@ -8,7 +8,8 @@
 #   make hello     MPI + OpenMP + CUDA + cuBLAS toolchain check (needs nvcc, MPI)
 #   make vsearch   the distributed engine, bin/vsearch (needs nvcc and MPI)
 #   make vsearch-cpu  the same engine without CUDA (--backend cpu only), for laptops
-#   make e1        E1 uniform-grid experiment (NumPy and Matplotlib)
+#   make e1        E1 programs bin/e1_cells and bin/e1_dim (CPU); run them with bash e1/run_e1.sh
+#   make e1-gpu    bin/e1_dim_gpu, the pair histogram on the GPU (needs nvcc)
 #   make clean
 #
 # Discovery:  module purge; module load usc; module load cuda; make test
@@ -51,10 +52,17 @@ HOST_SRCS := src/io.cpp src/cpu_ref.cpp src/options.cpp src/results_csv.cpp src/
 HOST_OBJS := $(HOST_SRCS:%.cpp=$(BUILD)/%.o)
 
 TEST_SRCS := tests/test_io.cpp tests/test_cpu_ref.cpp tests/test_topk_merge.cpp \
-             tests/test_options.cpp tests/test_results_csv.cpp
+             tests/test_options.cpp tests/test_results_csv.cpp tests/test_e1.cpp
 TEST_BINS := $(TEST_SRCS:tests/%.cpp=$(BIN)/tests/%)
 
-.PHONY: all tests test gpu-tests test-gpu hello vsearch vsearch-cpu e1 clean
+# E1 (cell lists and pair distances in d dimensions): shared code, linked by
+# the E1 programs and by tests/test_e1. The CPU builds link a stub for the
+# GPU histogram; bin/e1_dim_gpu links e1/pair_dist_hist.cu instead.
+E1_OBJS      := $(BUILD)/e1/cells.o $(BUILD)/e1/pairs.o
+E1_STUB_OBJ  := $(BUILD)/e1/pair_hist_stub.o
+E1_CUDA_OBJ  := $(BUILD)/e1/pair_dist_hist.o
+
+.PHONY: all tests test gpu-tests test-gpu hello vsearch vsearch-cpu e1 e1-gpu clean
 .DEFAULT_GOAL := all
 
 all: tests
@@ -68,8 +76,13 @@ $(BIN)/tests/%: $(BUILD)/tests/%.o $(HOST_OBJS)
 	@mkdir -p $(dir $@)
 	$(CXX) $(OMPFLAGS) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
+# test_e1 also needs the E1 code (an explicit rule wins over the pattern above).
+$(BIN)/tests/test_e1: $(BUILD)/tests/test_e1.o $(E1_OBJS) $(E1_STUB_OBJ) $(HOST_OBJS)
+	@mkdir -p $(dir $@)
+	$(CXX) $(OMPFLAGS) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
 # Keep the objects (make would delete them as intermediates and rebuild every time).
-.SECONDARY: $(HOST_OBJS) $(TEST_SRCS:%.cpp=$(BUILD)/%.o)
+.SECONDARY: $(HOST_OBJS) $(TEST_SRCS:%.cpp=$(BUILD)/%.o) $(E1_OBJS) $(E1_STUB_OBJ)
 
 tests: $(TEST_BINS)
 
@@ -99,10 +112,19 @@ $(GPU_TEST_BINS): $(BIN)/tests/%: $(BUILD)/tests/%.o $(CUDA_OBJS) $(HOST_OBJS)
 
 .SECONDARY: $(CUDA_OBJS) $(GPU_TEST_SRCS:%.cu=$(BUILD)/%.o)
 
-gpu-tests: $(GPU_TEST_BINS)
+# E1's GPU pair histogram, checked count for count against the CPU one.
+$(E1_CUDA_OBJ) $(BUILD)/tests/test_e1_gpu.o: e1/e1.h
+$(BIN)/tests/test_e1_gpu: $(BUILD)/tests/test_e1_gpu.o $(E1_CUDA_OBJ) $(E1_OBJS) $(HOST_OBJS)
+	@mkdir -p $(dir $@)
+	$(NVCC) $(NVCCFLAGS) $^ -o $@ $(CUDA_LIBS)
+
+.SECONDARY: $(E1_CUDA_OBJ) $(BUILD)/tests/test_e1_gpu.o
+
+gpu-tests: $(GPU_TEST_BINS) $(BIN)/tests/test_e1_gpu
 
 test-gpu: gpu-tests
 	@echo "== $(BIN)/tests/test_search_gpu"; ./$(BIN)/tests/test_search_gpu
+	@echo "== $(BIN)/tests/test_e1_gpu"; ./$(BIN)/tests/test_e1_gpu
 	@if [ -f $(SIFT_DIR)/base.fbin ]; then \
 	   echo "== $(BIN)/tests/sift_recall"; ./$(BIN)/tests/sift_recall --data $(SIFT_DIR) && \
 	   echo "ALL GPU TESTS PASSED"; \
@@ -139,10 +161,26 @@ $(BIN)/vsearch-cpu: $(ENGINE_OBJS) $(BUILD)/src/gpu_stub.o $(HOST_OBJS)
 vsearch: $(BIN)/vsearch
 vsearch-cpu: $(BIN)/vsearch-cpu
 
-e1:
-	$(PYTHON) e1/uniform_grid.py
+# ---- E1 programs ----
+$(BIN)/e1_cells: $(BUILD)/e1/cell_occupancy.o $(E1_OBJS) $(E1_STUB_OBJ) $(HOST_OBJS)
+	@mkdir -p $(dir $@)
+	$(CXX) $(OMPFLAGS) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+$(BIN)/e1_dim: $(BUILD)/e1/dimension.o $(E1_OBJS) $(E1_STUB_OBJ) $(HOST_OBJS)
+	@mkdir -p $(dir $@)
+	$(CXX) $(OMPFLAGS) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+$(BIN)/e1_dim_gpu: $(BUILD)/e1/dimension.o $(E1_OBJS) $(E1_CUDA_OBJ) $(HOST_OBJS)
+	@mkdir -p $(dir $@)
+	$(NVCC) $(NVCCFLAGS) $^ -o $@ $(CUDA_LIBS)
+
+.SECONDARY: $(BUILD)/e1/cell_occupancy.o $(BUILD)/e1/dimension.o
+
+e1: $(BIN)/e1_cells $(BIN)/e1_dim
+e1-gpu: $(BIN)/e1_dim_gpu
 
 clean:
 	rm -rf $(BUILD) $(BIN)
 
--include $(HOST_OBJS:.o=.d) $(TEST_SRCS:%.cpp=$(BUILD)/%.d) $(ENGINE_OBJS:.o=.d) $(BUILD)/src/gpu_stub.d
+-include $(HOST_OBJS:.o=.d) $(TEST_SRCS:%.cpp=$(BUILD)/%.d) $(ENGINE_OBJS:.o=.d) $(BUILD)/src/gpu_stub.d \
+         $(E1_OBJS:.o=.d) $(E1_STUB_OBJ:.o=.d) $(BUILD)/e1/cell_occupancy.d $(BUILD)/e1/dimension.d
