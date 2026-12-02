@@ -65,7 +65,7 @@ What we expect, and what the experiments will test:
 
 The optimization steps measured in E2 are a straightforward kernel (v0), shared-memory tiling (v1), register blocking (v2), the distance rewritten as a matrix multiplication with cuBLAS (v3), and v3 in half precision on tensor cores (v4). Every version stays in the code behind a command-line flag.
 
-There is also a demo: search COCO images by text or by example image using CLIP embeddings, with the embedding space rendered like atoms in OVITO.
+The [image-by-example demo](demo/README.md) lets you choose a COCO query photo, compare its five closest matches, and inspect how two CPU shards contributed to the result. Download [the standalone HTML](demo/image-search.html) and open it in a browser. Text search and the OVITO visualization are planned extensions.
 
 ## Correct before fast
 
