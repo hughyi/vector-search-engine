@@ -79,6 +79,12 @@ def render(work, html):
     data = json.dumps(dict(q=queries, b=gallery, ids=ids.tolist(), dist=dist.tolist(),
                            shards=shards, split=half)).replace("<", "\\u003c")
     template = Path(__file__).with_name("demo-template.html").read_text()
+    frames = {}
+    for card in queries:
+        image = Path(__file__).parent / "ovito-frames" / ("query-%d.png" % int(card["id"]))
+        frames[card["id"]] = base64.b64encode(image.read_bytes()).decode("ascii")
+    template = template.replace("/* OVITO_FRAMES */", json.dumps(frames))
+
     html.write_text(template.replace("/* DEMO_DATA */", data), encoding="utf-8")
 
 

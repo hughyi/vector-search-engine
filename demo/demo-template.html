@@ -6,26 +6,54 @@
 </style></head><body><main>
 <header><h1>Image search</h1><small>COCO images · CLIP ViT-B/32</small></header>
 <p class="intro" id="intro"></p>
+<form id="text-form" hidden><label for="phrase"><strong>Search by description</strong></label><br><input id="phrase" required maxlength="500" placeholder="A zebra standing in grass" style="font:inherit;padding:.5em;width:min(72%,30em)"> <button style="font:inherit;padding:.5em">Search</button><p id="status" role="status"></p></form>
+<p id="live-link"><a href="http://127.0.0.1:8741/">Open live text search</a> · Requires the local demo server.</p>
 <h2>Choose a query photo</h2><div id="choices" class="chooser" aria-label="Query photos"></div>
-<div class="compare"><section><h2>Query photo</h2><figure id="query"></figure></section><section aria-live="polite"><h2 id="selected"></h2><figure id="result"></figure></section></div>
+<div class="compare"><section><h2 id="query-title">Query photo</h2><figure id="query"></figure></section><section aria-live="polite"><h2 id="selected"></h2><figure id="result"></figure></section></div>
 <section class="section"><div class="bar"><h2>Top five matches</h2><small>Select a match to compare. Lower distance is closer.</small></div><div id="matches" class="matches"></div></section>
-<details><summary>How did two shards find these five?</summary><p id="explain"></p><div class="shards" id="shards"></div><p>Each image has 512 CLIP coordinates. The engine compares squared Euclidean distances. The results shown here were computed on Discovery using one MPI rank and two CPU shards. The candidate lists below are reconstructed from the same embeddings.</p></details>
+<section id="embedding-map" class="section" hidden><h2>Query and matches in embedding space</h2><figure><img style="width:min(100%,720px);height:auto" id="map-image" alt="OVITO projection of the COCO image embeddings, highlighting the query and its five matches."><figcaption>The orange sphere is the selected query photo. Bright green marks the same five photos ranked above. Other colors group images with similar CLIP embeddings. OVITO shows a three-dimensional projection; the engine ranks images using all 512 coordinates.</figcaption></figure></section>
+<details><summary>How did two shards find these five?</summary><p id="explain"></p><div class="shards" id="shards"></div><p>Each image has 512 CLIP coordinates. The engine compares squared Euclidean distances. Photo results were computed on Discovery and their shard lists are reconstructed. Text results and both shard lists are computed live by the project’s CPU search and merge routines.</p></details>
 </main><script>
+const frames=/* OVITO_FRAMES */;
 const data=/* DEMO_DATA */;
 const byId=id=>document.getElementById(id);
 const name=card=>'COCO '+Number(card.id);
 function picture(card,cls=''){const image=new Image();image.src='data:image/jpeg;base64,'+card.jpg;image.alt=name(card);image.className=cls;return image}
 function photoButton(card,label,action){const button=document.createElement('button');button.type='button';button.setAttribute('aria-label',label);button.title=label;button.append(picture(card));button.onclick=action;return button}
 function hero(id,card,score){const caption=document.createElement('figcaption');caption.className='caption';caption.append(name(card));if(score!==undefined){const value=document.createElement('span');value.textContent='Distance '+score.toFixed(3);caption.append(value)}byId(id).replaceChildren(picture(card,'hero'),caption)}
-let queryIndex=0;
-function selectRank(rank){const id=data.ids[queryIndex][rank];byId('selected').textContent=rank===0?'Closest match':'Match '+(rank+1);hero('result',data.b[id],data.dist[queryIndex][rank]);[...byId('matches').children].forEach((b,r)=>b.setAttribute('aria-pressed',r===rank))}
+let requestId=0, active;
+function selectRank(rank){const id=active.ids[rank];byId('selected').textContent=rank===0?'Closest match':'Match '+(rank+1);hero('result',data.b[id],active.dist[rank]);[...byId('matches').children].forEach((b,r)=>b.setAttribute('aria-pressed',r===rank))}
 function selectQuery(index){
- queryIndex=index;hero('query',data.q[index]);[...byId('choices').children].forEach((b,j)=>b.setAttribute('aria-pressed',j===index));
- byId('matches').replaceChildren(...data.ids[index].map((id,r)=>{const score=data.dist[index][r].toFixed(3),b=photoButton(data.b[id],'Match '+(r+1)+', '+name(data.b[id])+', distance '+score,()=>selectRank(r));b.className='match';const label=document.createElement('span');label.textContent='#'+(r+1)+' · '+score;b.append(label);return b}));
- byId('shards').replaceChildren(...data.shards[index].map((ids,s)=>{const box=document.createElement('div');box.append('Shard '+(s+1)+' · '+(s===0?data.split:data.b.length-data.split)+' photos');const list=document.createElement('ol');ids.forEach(id=>{const item=document.createElement('li');item.append(name(data.b[id]));const rank=data.ids[index].indexOf(id);if(rank>=0){const tag=document.createElement('b');tag.textContent=' → final #'+(rank+1);item.append(tag)}list.append(item)});box.append(list);return box}));selectRank(0)
+ byId('map-image').src='data:image/png;base64,'+frames[data.q[index].id];
+ byId('embedding-map').hidden=false;
+ ++requestId;byId('status').textContent='';byId('query-title').textContent='Query photo';hero('query',data.q[index]);[...byId('choices').children].forEach((b,j)=>b.setAttribute('aria-pressed',j===index));
+ display({ids:data.ids[index],dist:data.dist[index],shards:data.shards[index]});
+}
+function display(result){
+ active=result;
+ byId('matches').replaceChildren(...active.ids.map((id,r)=>{const score=active.dist[r].toFixed(3),b=photoButton(data.b[id],'Match '+(r+1)+', '+name(data.b[id])+', distance '+score,()=>selectRank(r));b.className='match';const label=document.createElement('span');label.textContent='#'+(r+1)+' · '+score;b.append(label);return b}));
+ byId('shards').replaceChildren(...active.shards.map((ids,s)=>{const box=document.createElement('div');box.append('Shard '+(s+1)+' · '+(s===0?data.split:data.b.length-data.split)+' photos');const list=document.createElement('ol');ids.forEach(id=>{const item=document.createElement('li');item.append(name(data.b[id]));const rank=active.ids.indexOf(id);if(rank>=0){const tag=document.createElement('b');tag.textContent=' → final #'+(rank+1);item.append(tag)}list.append(item)});box.append(list);return box}));selectRank(0)
 }
 byId('intro').textContent='Pick one of '+data.q.length+' held-out photos to explore its closest matches among '+data.b.length+' gallery images. Our search engine computed these matches on Discovery using two CPU shards.';
 byId('explain').textContent='Each shard keeps its five closest photos. The engine merges those ten candidates and keeps the overall five.';
 data.q.forEach((card,j)=>byId('choices').append(photoButton(card,'Select query '+(j+1)+', '+name(card),()=>selectQuery(j))));
 selectQuery(0);
+if(location.hostname==='127.0.0.1' || location.hostname==='localhost'){
+ byId('live-link').hidden=true;byId('text-form').hidden=false;
+ byId('text-form').onsubmit=async event=>{
+  event.preventDefault();
+  const ticket=++requestId,text=byId('phrase').value.trim();
+  byId('status').textContent='Searching…';
+  try{
+   const response=await fetch('/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});
+   const result=await response.json();
+   if(ticket!==requestId)return;
+   if(!response.ok)throw Error(result.error || 'Search failed');
+   byId('query-title').textContent='Text query';byId('query').textContent=text;
+   for(const b of byId('choices').children)b.setAttribute('aria-pressed','false');
+   byId('embedding-map').hidden=true;
+   display(result);byId('status').textContent='Five matches found.';
+  }catch(err){if(ticket===requestId)byId('status').textContent=err.message}
+ };
+}
 </script></body></html>
