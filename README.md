@@ -42,6 +42,8 @@ Physics simulations solve the same problem. A molecular-dynamics code has to fin
        alt="Left: a molecular-dynamics cell list, where each atom scans the 27 uniform cells around it. Right: vector search with data-adaptive cells, where a query scans only the few cells nearest to it.">
 </p>
 
+Left: the cell list from molecular dynamics. Right: IVF (inverted file), the cells that search libraries such as FAISS shape around the data; a query scans only the few nearest cells. Our engine compares the query with every vector for now, and IVF is a later experiment (E6).
+
 What we expect, and what the experiments will test:
 
 1. **Cell lists stop working.** Even with two slices per axis, a 128-dimensional grid has 2<sup>128</sup> ≈ 10<sup>38</sup> boxes, so almost all are empty, and every point has 3<sup>128</sup> ≈ 10<sup>61</sup> neighbouring boxes. Distances between random points also become nearly equal. Real data should escape this because its points lie near a much lower-dimensional surface (its intrinsic dimension), which is why search libraries can use cells shaped by the data (k-means clusters, called IVF) instead of a grid.
@@ -65,7 +67,17 @@ The scaling experiments E4 and E5 run on CPU nodes. Discovery's GPU nodes wait t
 
 <img src="docs/figures/e1_cells.png" width="760" alt="Left: the share of true neighbours found in the query's own cell falls below one half at 5 to 7 dimensions. Right: the number of neighbour cells grows exponentially and passes 10^4, 10^5 and 10^6 points at d = 11, 13 and 16.">
 
-Searching only the query's own cell misses most true neighbours from 5 to 7 dimensions on. Adding the neighbouring cells finds them, but from 11, 13 and 16 dimensions there are more cells to check than points, so comparing every point is cheaper. Real data is easier: SIFT1M's 128 numbers behave like only about 9 to 19 dimensions (from 10,000-point samples), which is why search libraries use cells shaped by the data (IVF) instead of a grid.
+Searching only the query's own cell misses most true neighbours from 5 to 7 dimensions on. Adding the neighbouring cells finds them, but from 11, 13 and 16 dimensions there are more cells to check than points, so comparing every point is cheaper.
+
+**Real data uses far fewer dimensions than it has.** How fast the number of neighbours grows with distance tells how many dimensions the data really uses: doubling the radius multiplies the neighbours by 2<sup>D</sup> in D dimensions. We measured it in two standard ways (pair counts, and distances to the nearest neighbours) on 10,000-point samples:
+
+| Data | Numbers per vector | Behaves like (pair counts) | Behaves like (nearest neighbours) |
+| --- | --- | --- | --- |
+| Random points, a check with a known answer | 8 | 7.0 | 7.1 |
+| Random points | 128 | 52 | 57 |
+| **SIFT1M** | **128** | **9** | **19** |
+
+Random 128-dimensional points come out below 128 only because 10,000 points are too few to show that many dimensions. SIFT1M, measured the same way, behaves like a 9 to 19 dimensional space: its points lie close to a low-dimensional surface. That is why cells shaped by the data (IVF, the right half of the picture above) work where a uniform grid fails.
 
 The optimization steps measured in E2 are a straightforward kernel (v0), shared-memory tiling (v1), register blocking (v2), the distance rewritten as a matrix multiplication with cuBLAS (v3), and v3 in half precision on tensor cores (v4). Every version stays in the code behind a command-line flag.
 
