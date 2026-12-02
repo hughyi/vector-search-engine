@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>COCO · Image search</title>
+<style>
+:root{color-scheme:light;--ink:#152d29;--muted:#455f58;--line:#b8c9c0;--accent:#005e48}*{box-sizing:border-box}body{margin:0;background:#f6f7f1;color:var(--ink);font:16px/1.48 "Inter",Arial,sans-serif}main{max-width:1210px;margin:auto;padding:28px clamp(16px,4vw,56px) 42px}header,.bar,.caption{display:flex;justify-content:space-between;align-items:baseline;gap:14px;flex-wrap:wrap}header{border-top:4px solid var(--ink);padding-top:14px}h1,h2,p,figure{margin:0}h1{font:500 clamp(36px,5vw,62px)/1.05 Georgia,serif;letter-spacing:-.045em}h2,summary{font-weight:650;font-size:18px}p,.caption,small{color:var(--muted)}.intro{margin:10px 0 22px}.chooser{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin:10px 0 24px}button{cursor:pointer}.chooser button{padding:3px;background:transparent;border:2px solid transparent;border-radius:4px;min-width:0}.chooser button[aria-pressed=true]{border-color:var(--accent)}button:focus-visible,summary:focus-visible{outline:3px solid #b54a13;outline-offset:2px}.chooser img{width:100%;height:48px;display:block;object-fit:cover}.compare{display:grid;grid-template-columns:1fr 1fr;gap:22px}.hero{width:100%;height:clamp(160px,21vw,252px);object-fit:contain;display:block;background:#192a26;margin:7px 0}.caption{font-size:14px}.matches{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;margin:8px 0}.match{padding:4px;text-align:left;background:transparent;border:2px solid transparent;color:var(--ink);font:inherit;border-radius:4px}.match[aria-pressed=true]{border-color:var(--accent)}.match img{width:100%;height:82px;object-fit:cover;display:block}.match span{display:block;font-size:13px;margin:4px 1px}.section{margin-top:20px;border-top:1px solid var(--line);padding-top:12px}details{margin-top:20px;border-top:1px solid var(--line);padding-top:12px}summary{cursor:pointer}details p{max-width:78ch;margin:8px 0}.shards{display:flex;gap:20px;flex-wrap:wrap}.shards ol{margin:5px 0;padding-left:24px}.shards li{font-size:14px;color:var(--muted)}.shards b{color:var(--accent)}@media(max-width:620px){main{padding-top:16px}.chooser img{height:38px}.compare{gap:10px}.matches{gap:1px}.match img{height:55px}.match span{font-size:11px}.caption{gap:1px}.hero{height:145px}header small{font-size:12px}}
+</style></head><body><main>
+<header><h1>Image search</h1><small>COCO images · CLIP ViT-B/32</small></header>
+<p class="intro" id="intro"></p>
+<form id="text-form" hidden><label for="phrase"><strong>Search by description</strong></label><br><input id="phrase" required maxlength="500" placeholder="A zebra standing in grass" style="font:inherit;padding:.5em;width:min(72%,30em)"> <button style="font:inherit;padding:.5em">Search</button><p id="status" role="status"></p></form>
+<p id="live-link"><a href="http://127.0.0.1:8741/">Open live text search</a> · Requires the local demo server.</p>
+<h2>Choose a query photo</h2><div id="choices" class="chooser" aria-label="Query photos"></div>
+<div class="compare"><section><h2 id="query-title">Query photo</h2><figure id="query"></figure></section><section aria-live="polite"><h2 id="selected"></h2><figure id="result"></figure></section></div>
+<section class="section"><div class="bar"><h2>Top five matches</h2><small>Select a match to compare. Lower distance is closer.</small></div><div id="matches" class="matches"></div></section>
+<section id="embedding-map" class="section" hidden><h2>Query and matches in embedding space</h2><figure><img style="width:min(100%,720px);height:auto" id="map-image" alt="OVITO projection of the COCO image embeddings, highlighting the query and its five matches."><figcaption>The orange sphere is the selected query photo. Bright green marks the same five photos ranked above. Other colors group images with similar CLIP embeddings. OVITO shows a three-dimensional projection; the engine ranks images using all 512 coordinates.</figcaption></figure></section>
+<details><summary>How did two shards find these five?</summary><p id="explain"></p><div class="shards" id="shards"></div><p>Each image has 512 CLIP coordinates. The engine compares squared Euclidean distances. Photo results were computed on Discovery and their shard lists are reconstructed. Text results and both shard lists are computed live by the project’s CPU search and merge routines.</p></details>
+</main><script>
+const frames=/* OVITO_FRAMES */;
+const data=/* DEMO_DATA */;
+const byId=id=>document.getElementById(id);
+const name=card=>'COCO '+Number(card.id);
+function picture(card,cls=''){const image=new Image();image.src='data:image/jpeg;base64,'+card.jpg;image.alt=name(card);image.className=cls;return image}
+function photoButton(card,label,action){const button=document.createElement('button');button.type='button';button.setAttribute('aria-label',label);button.title=label;button.append(picture(card));button.onclick=action;return button}
+function hero(id,card,score){const caption=document.createElement('figcaption');caption.className='caption';caption.append(name(card));if(score!==undefined){const value=document.createElement('span');value.textContent='Distance '+score.toFixed(3);caption.append(value)}byId(id).replaceChildren(picture(card,'hero'),caption)}
+let requestId=0, active;
+function selectRank(rank){const id=active.ids[rank];byId('selected').textContent=rank===0?'Closest match':'Match '+(rank+1);hero('result',data.b[id],active.dist[rank]);[...byId('matches').children].forEach((b,r)=>b.setAttribute('aria-pressed',r===rank))}
+function selectQuery(index){
+ byId('map-image').src='data:image/png;base64,'+frames[data.q[index].id];
+ byId('embedding-map').hidden=false;
+ ++requestId;byId('status').textContent='';byId('query-title').textContent='Query photo';hero('query',data.q[index]);[...byId('choices').children].forEach((b,j)=>b.setAttribute('aria-pressed',j===index));
+ display({ids:data.ids[index],dist:data.dist[index],shards:data.shards[index]});
+}
+function display(result){
+ active=result;
+ byId('matches').replaceChildren(...active.ids.map((id,r)=>{const score=active.dist[r].toFixed(3),b=photoButton(data.b[id],'Match '+(r+1)+', '+name(data.b[id])+', distance '+score,()=>selectRank(r));b.className='match';const label=document.createElement('span');label.textContent='#'+(r+1)+' · '+score;b.append(label);return b}));
+ byId('shards').replaceChildren(...active.shards.map((ids,s)=>{const box=document.createElement('div');box.append('Shard '+(s+1)+' · '+(s===0?data.split:data.b.length-data.split)+' photos');const list=document.createElement('ol');ids.forEach(id=>{const item=document.createElement('li');item.append(name(data.b[id]));const rank=active.ids.indexOf(id);if(rank>=0){const tag=document.createElement('b');tag.textContent=' → final #'+(rank+1);item.append(tag)}list.append(item)});box.append(list);return box}));selectRank(0)
+}
+byId('intro').textContent='Pick one of '+data.q.length+' held-out photos to explore its closest matches among '+data.b.length+' gallery images. Our search engine computed these matches on Discovery using two CPU shards.';
+byId('explain').textContent='Each shard keeps its five closest photos. The engine merges those ten candidates and keeps the overall five.';
+data.q.forEach((card,j)=>byId('choices').append(photoButton(card,'Select query '+(j+1)+', '+name(card),()=>selectQuery(j))));
+selectQuery(0);
+if(location.hostname==='127.0.0.1' || location.hostname==='localhost'){
+ byId('live-link').hidden=true;byId('text-form').hidden=false;
+ byId('text-form').onsubmit=async event=>{
+  event.preventDefault();
+  const ticket=++requestId,text=byId('phrase').value.trim();
+  byId('status').textContent='Searching…';
+  try{
+   const response=await fetch('/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});
+   const result=await response.json();
+   if(ticket!==requestId)return;
+   if(!response.ok)throw Error(result.error || 'Search failed');
+   byId('query-title').textContent='Text query';byId('query').textContent=text;
+   for(const b of byId('choices').children)b.setAttribute('aria-pressed','false');
+   byId('embedding-map').hidden=true;
+   display(result);byId('status').textContent='Five matches found.';
+  }catch(err){if(ticket===requestId)byId('status').textContent=err.message}
+ };
+}
+</script></body></html>
