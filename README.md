@@ -59,27 +59,15 @@ What we expect, and what the experiments will test:
 | **E5** | Does the time stay flat when data and GPUs grow together? | DEEP or generated data |
 | **E6** | How much accuracy do data-shaped cells (IVF) trade for speed, and do uneven clusters slow some GPUs down? | SIFT1M, DEEP |
 
-**E1 result: with up to a million points, cell lists fail by 16 dimensions.** We put a grid of cells over uniform random points, as a molecular-dynamics cell list does, and searched it for each query's 10 nearest neighbours, from 2 to 128 dimensions (C++ with OpenMP, [`e1/`](e1/)).
+**E1 result: with up to a million points, cell lists fail by 16 dimensions.** We put a molecular-dynamics cell grid (4 cells per axis) over uniform random points and searched it for each query's 10 nearest neighbours ([`e1/`](e1/), data in `bench/results/e1_*.csv`).
 
-- Searching only the query's own cell finds fewer than half of the true neighbours from 5 to 10 dimensions on, depending on the number of points and cells.
-- Searching the neighbouring cells as well finds them longer (below half only from d = 14, 17 and 20), but the number of neighbouring cells grows exponentially: about 2.5<sup>d</sup> in our grid (3<sup>d</sup> in a periodic box as in MD). From d = 11, 13 and 16 (for 10<sup>4</sup>, 10<sup>5</sup> and 10<sup>6</sup> points) there are more cells to look up than points to compare, so the cell list does at least as much work as checking every point. At 128 dimensions it would pay off only with more than 2.5<sup>128</sup> ≈ 10<sup>51</sup> points.
-- Distances become alike: with 10,000 points, the closest point is 0.005 of the farthest one's distance in 2 dimensions and 0.68 in 128.
+<img src="docs/figures/e1_cells.png" width="760" alt="Left: the share of true neighbours found in the query's own cell falls below one half at 5 to 7 dimensions. Right: the number of neighbour cells grows exponentially and passes 10^4, 10^5 and 10^6 points at d = 11, 13 and 16.">
 
-<img src="docs/figures/e1_cells.png" width="760" alt="Four panels against the dimension: points per occupied cell drop to one; recall of the own-cell search drops below one half between 5 and 10 dimensions; recall of the neighbour-cell search drops later; the neighbour cells outnumber the points at d = 11, 13 and 16.">
-
-Real data uses far fewer dimensions than it has. From 10,000-point samples, SIFT1M's 128 numbers behave like about 9 dimensions by the correlation dimension (how the count of close pairs grows with distance) and about 19 by a nearest-neighbour estimate (Levina-Bickel), against 52 and 57 for uniform 128-dimensional points. The uniform estimates stay below 128 only because 10,000 points are too few to reveal that many dimensions, and SIFT1M's 9 may be held down by the sample size too; a GPU run with 100,000 points will check both. Even so, real data sits close to where grids already fail, which is why vector search uses cells shaped by the data (IVF) instead. DEEP and CLIP are still to be measured. See also the [distance](docs/figures/e1_concentration.png) and [dimension](docs/figures/e1_intrinsic_dim.png) figures; every number comes from `bench/results/e1_*.csv`.
+Searching only the query's own cell misses most true neighbours from 5 to 7 dimensions on. Adding the neighbouring cells finds them, but from 11, 13 and 16 dimensions there are more cells to check than points, so comparing every point is cheaper. Real data is easier: SIFT1M's 128 numbers behave like only about 9 to 19 dimensions (from 10,000-point samples), which is why search libraries use cells shaped by the data (IVF) instead of a grid.
 
 The optimization steps measured in E2 are a straightforward kernel (v0), shared-memory tiling (v1), register blocking (v2), the distance rewritten as a matrix multiplication with cuBLAS (v3), and v3 in half precision on tensor cores (v4). Every version stays in the code behind a command-line flag.
 
-## Demo
-
 The [image-by-example demo](demo/README.md) lets you choose a COCO query photo, compare its five closest matches, and inspect how two CPU shards contributed to the result. Download [the standalone HTML](demo/image-search.html) and open it in a browser. The demo guide also covers live text search and the 16-frame OVITO embedding map.
-
-<p align="center">
-  <img src="docs/figures/demo_search.jpg" width="54%" alt="The demo page: a query photo of a lunch box with fruit and broccoli, its closest match, a table of dishes, and five matches that are all food."> <img src="docs/figures/demo_ovito.png" width="44%" alt="The same query in OVITO: every photo is a sphere placed by its vector; the orange query sits among its five green matches.">
-</p>
-
-Left: a query photo and the five photos whose vectors are closest to it. Right: the same search drawn in OVITO like atoms, with every photo a sphere placed by its vector (projected to 3D and coloured by cluster), the query in orange and its five matches in green.
 
 ## Correct before fast
 
