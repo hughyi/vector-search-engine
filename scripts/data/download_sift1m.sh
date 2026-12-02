@@ -21,7 +21,10 @@ EXPECT_BYTES=168280445
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 DATA_DIR=${1:-${VS_DATA_DIR:-/scratch1/$USER/vsearch-data}}
-PY=${PYTHON:-python3}
+# The converter is C++ (bin/bintool); build it first so a missing compiler
+# shows up before the download. On macOS pass CXX=g++-16.
+TOOL="$REPO/bin/bintool"
+make -C "$REPO" -s bin/bintool ${CXX:+CXX=$CXX}
 mkdir -p "$DATA_DIR/sift1m"
 DATA_DIR=$(cd "$DATA_DIR" && pwd)  # absolute, so the ./data symlink works from anywhere
 OUT="$DATA_DIR/sift1m"
@@ -58,17 +61,16 @@ QUERY_F=$(find_one sift_query.fvecs)
 LEARN_F=$(find_one sift_learn.fvecs)
 GT_F=$(find_one sift_groundtruth.ivecs)
 
-CONV="$REPO/scripts/data/fvecs_to_bin.py"
-"$PY" "$CONV" "$BASE_F"  "$OUT/base.fbin"  --expect-n 1000000 --expect-d 128
-"$PY" "$CONV" "$QUERY_F" "$OUT/query.fbin" --expect-n 10000   --expect-d 128
-"$PY" "$CONV" "$LEARN_F" "$OUT/learn.fbin" --expect-n 100000  --expect-d 128
-"$PY" "$CONV" "$GT_F"    "$OUT/gt.ibin"    --expect-n 10000   --expect-d 100
+"$TOOL" convert "$BASE_F"  "$OUT/base.fbin"  --expect-n 1000000 --expect-d 128
+"$TOOL" convert "$QUERY_F" "$OUT/query.fbin" --expect-n 10000   --expect-d 128
+"$TOOL" convert "$LEARN_F" "$OUT/learn.fbin" --expect-n 100000  --expect-d 128
+"$TOOL" convert "$GT_F"    "$OUT/gt.ibin"    --expect-n 10000   --expect-d 100
 
 # Keep the tarball (can re-extract), drop the 0.6 GB of extracted fvecs.
 [ "${KEEP_FVECS:-0}" = 1 ] || rm -rf "$EXTRACT"
 
 for f in base.fbin query.fbin learn.fbin gt.ibin; do
-  "$PY" "$REPO/scripts/data/bin_info.py" "$OUT/$f" --rows 1
+  "$TOOL" info "$OUT/$f" --rows 1
 done
 
 if [ ! -e "$REPO/data" ]; then

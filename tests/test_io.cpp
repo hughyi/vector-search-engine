@@ -1,12 +1,8 @@
-// test_io.cpp -- file formats, shard reads, and shard_range.
-//
-// Normal mode runs the unit tests. Two extra modes are used by
-// tests/test_data_scripts.sh to check the Python converters against the C++
-// readers the engine uses:
-//   test_io --check-pair  A.fvecs B.fbin   (or A.ivecs B.ibin): same contents
-//   test_io --check-prefix FULL.fbin CROP.fbin: CROP = first rows of FULL
+// test_io.cpp -- file formats, shard reads, shard_range, and the data tool
+// (bin/bintool: convert, crop, info).
 #include <unistd.h>
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -16,6 +12,7 @@
 #include <vector>
 
 #include "common.h"
+#include "bin_tools.h"
 #include "io.h"
 #include "test_util.h"
 
@@ -274,45 +271,77 @@ static void test_vecs(Reporter& R, const TempDir& tmp) {
   EXPECT(R, throws([&] { read_vecs_header(ragged); }), "size not a multiple of 4(d+1) must throw");
 }
 
-// ---- modes used by tests/test_data_scripts.sh ----
-static bool ends_with(const std::string& s, const char* suffix) {
-  const size_t n = std::strlen(suffix);
-  return s.size() >= n && s.compare(s.size() - n, n, suffix) == 0;
+// bin/bintool's operations: convert, crop and info, including multi-block
+// files and the inputs they must reject without leaving a file behind.
+static void test_bin_tools(Reporter& R, const TempDir& tmp) {
+  const int64_t n = 1000;
+  const int d = 16;
+  const std::vector<float> x = random_floats(static_cast<size_t>(n) * d, 7);
+  const std::string xv = tmp.file("x.fvecs"), xb = tmp.file("x.fbin");
+  write_vecs(xv, x, n, d);
+  ConvertLimits lim;
+  lim.expect_n = n;
+  lim.expect_d = d;
+  const BinHeader h = convert_vecs(xv, xb, lim);
+  const HostMatrix<float> full = read_fbin(xb);
+  EXPECT(R, h.n == n && h.d == d && full.data == x, "convert fvecs -> fbin differs");
+
+  std::vector<int32_t> g(50 * 7);
+  for (size_t i = 0; i < g.size(); ++i) g[i] = static_cast<int32_t>((i * 7919) % 1000);
+  const std::string gv = tmp.file("g.ivecs"), gb = tmp.file("g.ibin");
+  write_vecs(gv, g, 50, 7);
+  convert_vecs(gv, gb);
+  EXPECT(R, read_ibin(gb).data == g, "convert ivecs -> ibin differs");
+
+  ConvertLimits first;
+  first.max_rows = 300;
+  convert_vecs(xv, tmp.file("x300.fbin"), first);
+  EXPECT(R, read_fbin(tmp.file("x300.fbin")).data == read_fbin(xb, 0, 300).data, "--max-rows 300");
+
+  crop_bin(xb, tmp.file("crop.fbin"), 0, 300);
+  EXPECT(R, read_fbin(tmp.file("crop.fbin")).data == read_fbin(xb, 0, 300).data, "crop of the first rows");
+  crop_bin(xb, tmp.file("mid.fbin"), 900, 100);
+  EXPECT(R, read_fbin(tmp.file("mid.fbin")).data == read_fbin(xb, 900, 100).data, "crop at offset 900");
+  crop_bin(gb, tmp.file("g_crop.ibin"), 10, 5);
+  EXPECT(R, read_ibin(tmp.file("g_crop.ibin")).data == read_ibin(gb, 10, 5).data, "crop of an ibin file");
+
+  // More rows than one 64K-row block, so the block loops run twice.
+  const int64_t nl = 70000;
+  const std::vector<float> lx = random_floats(static_cast<size_t>(nl) * 2, 8);
+  write_vecs(tmp.file("long.fvecs"), lx, nl, 2);
+  convert_vecs(tmp.file("long.fvecs"), tmp.file("long.fbin"));
+  EXPECT(R, read_fbin(tmp.file("long.fbin")).data == lx, "convert across blocks");
+  crop_bin(tmp.file("long.fbin"), tmp.file("long_crop.fbin"), 1000, 66000);
+  EXPECT(R, read_fbin(tmp.file("long_crop.fbin")).data == read_fbin(tmp.file("long.fbin"), 1000, 66000).data,
+         "crop across blocks");
+
+  const std::string info = bin_info(xb, 1);
+  EXPECT(R, info.find("n=1000 d=16") != std::string::npos && info.find("NaN/inf=0") != std::string::npos,
+         "bin_info: %s", info.c_str());
+  EXPECT(R, bin_info(gb).find("min id=") != std::string::npos, "bin_info on ibin");
+
+  // Rejected inputs: an error, and neither the output nor its .tmp is left.
+  auto rejected = [&](const char* what, const std::string& out, auto&& f) {
+    EXPECT(R, throws(f), "%s must be rejected", what);
+    EXPECT(R, !fs::exists(out) && !fs::exists(out + ".tmp"), "%s left a file behind", what);
+  };
+  write_vecs(tmp.file("bad.fvecs"), x, n, d, /*bad_row=*/500);
+  rejected("a row with the wrong dimension", tmp.file("bad.fbin"),
+           [&] { convert_vecs(tmp.file("bad.fvecs"), tmp.file("bad.fbin")); });
+  std::vector<float> xn = x;
+  xn[3 * d + 4] = NAN;
+  write_vecs(tmp.file("nan.fvecs"), xn, n, d);
+  rejected("NaN", tmp.file("nan.fbin"), [&] { convert_vecs(tmp.file("nan.fvecs"), tmp.file("nan.fbin")); });
+  ConvertLimits wrong_n;
+  wrong_n.expect_n = 999;
+  rejected("--expect-n 999", tmp.file("y.fbin"), [&] { convert_vecs(xv, tmp.file("y.fbin"), wrong_n); });
+  rejected("fvecs -> ibin", tmp.file("y.ibin"), [&] { convert_vecs(xv, tmp.file("y.ibin")); });
+  rejected("a crop past the end", tmp.file("z.fbin"), [&] { crop_bin(xb, tmp.file("z.fbin"), 0, 1001); });
+  EXPECT(R, throws([&] { crop_bin(xb, xb, 0, 10); }), "crop onto its own source must be rejected");
+  EXPECT(R, read_fbin(xb).data == x, "the source changed after a rejected crop");
 }
 
-static int check_pair(const std::string& vecs, const std::string& bin) {
-  bool same;
-  if (ends_with(vecs, ".ivecs")) {
-    const auto a = read_ivecs(vecs);
-    const auto b = read_ibin(bin);
-    same = a.n == b.n && a.d == b.d && a.data == b.data;
-  } else {
-    const auto a = read_fvecs(vecs);
-    const auto b = read_fbin(bin);
-    same = a.n == b.n && a.d == b.d && a.data == b.data;
-  }
-  std::printf("check-pair %s vs %s: %s\n", vecs.c_str(), bin.c_str(), same ? "same" : "DIFFERENT");
-  return same ? 0 : 1;
-}
-
-static int check_prefix(const std::string& full, const std::string& crop) {
-  const auto c = read_fbin(crop);
-  const auto f = read_fbin(full, 0, c.n);
-  const bool same = c.d == f.d && c.data == f.data;
-  std::printf("check-prefix %s = first %lld rows of %s: %s\n", crop.c_str(), (long long)c.n,
-              full.c_str(), same ? "yes" : "NO");
-  return same ? 0 : 1;
-}
-
-int main(int argc, char** argv) {
-  try {
-    if (argc == 4 && std::string(argv[1]) == "--check-pair") return check_pair(argv[2], argv[3]);
-    if (argc == 4 && std::string(argv[1]) == "--check-prefix") return check_prefix(argv[2], argv[3]);
-  } catch (const std::exception& e) {
-    std::fprintf(stderr, "error: %s\n", e.what());
-    return 1;
-  }
-
+int main() {
   Reporter R("test_io");
   TempDir tmp;
   try {
@@ -322,6 +351,7 @@ int main(int argc, char** argv) {
     test_large_offset(R, tmp);
     test_vecs(R, tmp);
     test_multi_block(R, tmp);
+    test_bin_tools(R, tmp);
   } catch (const std::exception& e) {
     EXPECT(R, false, "unexpected exception: %s", e.what());
   }

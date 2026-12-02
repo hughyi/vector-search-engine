@@ -10,6 +10,7 @@
 #   make vsearch-cpu  the same engine without CUDA (--backend cpu only), for laptops
 #   make e1        E1 programs bin/e1_cells and bin/e1_dim (CPU); run them with bash e1/run_e1.sh
 #   make e1-gpu    bin/e1_dim_gpu, the pair histogram on the GPU (needs nvcc)
+#   make bintool   bin/bintool: convert SIFT1M to fbin/ibin, crop and inspect data files
 #   make clean
 #
 # Discovery:  module purge; module load usc; module load cuda; make test
@@ -20,7 +21,6 @@
 # GPU architecture: A100 = sm_80, A40 = sm_86, L40S = sm_89
 ARCH      ?= sm_80
 NVCC      ?= nvcc
-PYTHON    ?= python3
 
 CXXSTD    := -std=c++17
 CXXFLAGS  ?= -O3 -Wall -Wextra
@@ -48,7 +48,8 @@ BIN   := bin
 INC   := -Iinclude
 
 # Host (CPU) sources shared by the engine and the tests.
-HOST_SRCS := src/io.cpp src/cpu_ref.cpp src/options.cpp src/results_csv.cpp src/cpu_searcher.cpp
+HOST_SRCS := src/io.cpp src/bin_tools.cpp src/cpu_ref.cpp src/options.cpp src/results_csv.cpp \
+             src/cpu_searcher.cpp
 HOST_OBJS := $(HOST_SRCS:%.cpp=$(BUILD)/%.o)
 
 TEST_SRCS := tests/test_io.cpp tests/test_cpu_ref.cpp tests/test_topk_merge.cpp \
@@ -62,7 +63,7 @@ E1_OBJS      := $(BUILD)/e1/cells.o $(BUILD)/e1/pairs.o
 E1_STUB_OBJ  := $(BUILD)/e1/pair_hist_stub.o
 E1_CUDA_OBJ  := $(BUILD)/e1/pair_dist_hist.o
 
-.PHONY: all tests test gpu-tests test-gpu hello vsearch vsearch-cpu e1 e1-gpu clean
+.PHONY: all tests test gpu-tests test-gpu hello vsearch vsearch-cpu e1 e1-gpu bintool clean
 .DEFAULT_GOAL := all
 
 all: tests
@@ -88,9 +89,6 @@ tests: $(TEST_BINS)
 
 test: tests
 	@set -e; for t in $(TEST_BINS); do echo "== $$t"; ./$$t; done
-	@if $(PYTHON) -c 'import numpy' 2>/dev/null; then \
-	   echo "== tests/test_data_scripts.sh"; PYTHON=$(PYTHON) bash tests/test_data_scripts.sh; \
-	 else echo "SKIP tests/test_data_scripts.sh: $(PYTHON) has no numpy"; fi
 	@echo "ALL TESTS PASSED"
 
 # ---- single-GPU search (CUDA) and its tests ----
@@ -179,8 +177,18 @@ $(BIN)/e1_dim_gpu: $(BUILD)/e1/dimension.o $(E1_OBJS) $(E1_CUDA_OBJ) $(HOST_OBJS
 e1: $(BIN)/e1_cells $(BIN)/e1_dim
 e1-gpu: $(BIN)/e1_dim_gpu
 
+# ---- data tool ----
+$(BIN)/bintool: $(BUILD)/src/bintool.o $(HOST_OBJS)
+	@mkdir -p $(dir $@)
+	$(CXX) $(OMPFLAGS) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+.SECONDARY: $(BUILD)/src/bintool.o
+
+bintool: $(BIN)/bintool
+
 clean:
 	rm -rf $(BUILD) $(BIN)
 
 -include $(HOST_OBJS:.o=.d) $(TEST_SRCS:%.cpp=$(BUILD)/%.d) $(ENGINE_OBJS:.o=.d) $(BUILD)/src/gpu_stub.d \
-         $(E1_OBJS:.o=.d) $(E1_STUB_OBJ:.o=.d) $(BUILD)/e1/cell_occupancy.d $(BUILD)/e1/dimension.d
+         $(E1_OBJS:.o=.d) $(E1_STUB_OBJ:.o=.d) $(BUILD)/e1/cell_occupancy.d $(BUILD)/e1/dimension.d \
+         $(BUILD)/src/bintool.d

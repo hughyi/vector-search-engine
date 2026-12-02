@@ -89,7 +89,7 @@ sbatch scripts/slurm/vsearch_1node.sl --base data/sift1m/base.fbin \
        --query data/sift1m/query.fbin --gt data/sift1m/gt.ibin --k 10
 ```
 
-E1 runs on any machine with OpenMP: `make e1 && bash e1/run_e1.sh` writes `bench/results/e1_*.csv`, and `python3 viz/plots.py` draws the figures from them. `make e1-gpu` builds the GPU version of the pair histogram.
+E1 runs on any machine with OpenMP: `make e1 && bash e1/run_e1.sh` writes `bench/results/e1_*.csv`. `make e1-gpu` builds the GPU version of the pair histogram.
 
 `bin/vsearch --help` lists the options. `scripts/check_env.sh` and `scripts/slurm/env_check.sl` check the toolchain, and [`scripts/slurm/`](scripts/slurm/) has job scripts for one node, two nodes and one process per GPU. Without a GPU, `make vsearch-cpu` builds the same engine with a CPU stand-in for the GPUs (`--backend cpu`); on macOS add `CXX=g++-16`.
 

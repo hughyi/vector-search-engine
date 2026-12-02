@@ -32,8 +32,8 @@ echo "CUDA root: $CUDA_ROOT"
 ls "$CUDA_ROOT"/lib64/libcublas.so "$CUDA_ROOT"/lib64/libcurand.so 2>&1
 ls -d "$CUDA_ROOT"/include/cub "$CUDA_ROOT"/include/thrust 2>&1
 
-section "python (numpy for the data scripts; FAISS/plots come later in conda)"
-python3 -c 'import sys, numpy; print(sys.version.split()[0], "numpy", numpy.__version__)' 2>&1
+section "python (only the CLIP demo uses it)"
+python3 --version 2>&1
 module avail conda 2>&1 | grep -i -E 'conda|mamba' | head -n 5
 
 section "account, partitions, A100 constraints"
