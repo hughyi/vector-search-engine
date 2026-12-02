@@ -71,7 +71,15 @@ Real data uses far fewer dimensions than it has. From 10,000-point samples, SIFT
 
 The optimization steps measured in E2 are a straightforward kernel (v0), shared-memory tiling (v1), register blocking (v2), the distance rewritten as a matrix multiplication with cuBLAS (v3), and v3 in half precision on tensor cores (v4). Every version stays in the code behind a command-line flag.
 
+## Demo
+
 The [image-by-example demo](demo/README.md) lets you choose a COCO query photo, compare its five closest matches, and inspect how two CPU shards contributed to the result. Download [the standalone HTML](demo/image-search.html) and open it in a browser. The demo guide also covers live text search and the 16-frame OVITO embedding map.
+
+<p align="center">
+  <img src="docs/figures/demo_search.jpg" width="54%" alt="The demo page: a query photo of a lunch box with fruit and broccoli, its closest match, a table of dishes, and five matches that are all food."> <img src="docs/figures/demo_ovito.png" width="44%" alt="The same query in OVITO: every photo is a sphere placed by its vector; the orange query sits among its five green matches.">
+</p>
+
+Left: a query photo and the five photos whose vectors are closest to it. Right: the same search drawn in OVITO like atoms, with every photo a sphere placed by its vector (projected to 3D and coloured by cluster), the query in orange and its five matches in green.
 
 ## Correct before fast
 
