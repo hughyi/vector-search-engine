@@ -59,6 +59,10 @@ What we expect, and what the experiments will test:
 | **E5** | Does the time stay flat when data and GPUs grow together? | DEEP or generated data |
 | **E6** | How much accuracy do data-shaped cells (IVF) trade for speed, and do uneven clusters slow some GPUs down? | SIFT1M, DEEP |
 
+**E1 preliminary result.** With 10,000 uniform random points and two bins per axis, every cell was occupied at 8 dimensions. At 16 dimensions, 85.9% were empty on average across five seeds. At 128 dimensions the mean nearest-to-farthest Euclidean distance ratio was 0.684. Run `make e1` with NumPy and Matplotlib to reproduce the [figure](docs/figures/e1-uniform.png) and [measurements](bench/results/e1-uniform.csv).
+
+**E1 on SIFT1M.** For 16 neighbors per query, the estimated local dimension averaged 18.7 for SIFT descriptors and 57.0 for uniform 128-dimensional points. Each of five seeds used 10,000 reference vectors and 512 separate queries per dataset. The gap persisted at 8 and 32 neighbors. These estimates describe neighborhoods at the sampled scale. DEEP and CLIP remain open. See the [figure](docs/figures/sift-dimension.png) and [measurements](bench/results/e1-sift.csv). Reproduce the CSV with `python3 e1/sift_dimension.py data/sift1m/base.fbin > bench/results/e1-sift.csv` after preparing SIFT1M.
+
 The optimization steps measured in E2 are a straightforward kernel (v0), shared-memory tiling (v1), register blocking (v2), the distance rewritten as a matrix multiplication with cuBLAS (v3), and v3 in half precision on tensor cores (v4). Every version stays in the code behind a command-line flag.
 
 There is also a demo: search COCO images by text or by example image using CLIP embeddings, with the embedding space rendered like atoms in OVITO.
