@@ -3,7 +3,7 @@
 A search engine that finds the most similar items in a database of millions of vectors, with the work split across several GPUs and computers. Written from scratch in C++/CUDA, MPI and OpenMP for USC's CSCI 596 (Scientific Computing and Visualization) and run on the university's Discovery cluster with NVIDIA A100 GPUs.
 
 > [!NOTE]
-> **Work in progress.** The single-GPU search and the multi-GPU engine are written. The engine's MPI and OpenMP side already gives identical results however the database is split, tested with a CPU stand-in for the GPUs; nothing has run on a GPU yet, so there are no performance numbers yet. The first experiment (E1) is done on the CPU.
+> **Work in progress.** The single-GPU search and the multi-GPU engine are written. The engine's MPI and OpenMP side already gives identical results however the database is split, tested with a CPU stand-in for the GPUs; nothing has run on a GPU yet (Discovery's GPU queue is long), so there are no performance numbers yet. The first experiment (E1) is done on the CPU, and the scaling experiments will run on CPU nodes.
 
 ## What it does
 
@@ -45,7 +45,7 @@ Physics simulations solve the same problem. A molecular-dynamics code has to fin
 What we expect, and what the experiments will test:
 
 1. **Cell lists stop working.** Even with two slices per axis, a 128-dimensional grid has 2<sup>128</sup> ≈ 10<sup>38</sup> boxes, so almost all are empty, and every point has 3<sup>128</sup> ≈ 10<sup>61</sup> neighbouring boxes. Distances between random points also become nearly equal. Real data should escape this because its points lie near a much lower-dimensional surface (its intrinsic dimension), which is why search libraries can use cells shaped by the data (k-means clusters, called IVF) instead of a grid.
-2. **Splitting the work still works.** Giving each GPU a part of the database and merging small result lists should scale the way splitting space across processors does in a simulation.
+2. **Splitting the work still works.** Giving each GPU a part of the database and merging small result lists should scale the way splitting space across processors does in a simulation. Unlike a simulation, the parts never need each other's data: a query's distance to a vector depends on that vector alone, so no boundary atoms have to be copied between processors.
 3. **The speed can be explained.** We build the GPU search one optimization at a time, compare it with FAISS (Meta's vector search library), and explain the remaining gap from the hardware's limits with a roofline model.
 
 ## Experiments
@@ -53,11 +53,13 @@ What we expect, and what the experiments will test:
 | | Question | Data |
 | --- | --- | --- |
 | **E1** | At what dimension do cell lists break down, and how many dimensions does real data actually use? | random points in 2 to 128 dimensions; SIFT1M, DEEP, CLIP |
-| **E2** | How much does each GPU optimization speed up the search, and how close do we get to FAISS? | SIFT1M: 1 million image descriptors, 128 numbers each |
-| **E3** | Which way of picking the k best results on a GPU is fastest? | SIFT1M |
-| **E4** | Does a fixed search get faster with 1, 2 and 4 GPUs, and which serial part limits it (Amdahl's law)? | DEEP: 10 million vectors |
-| **E5** | Does the time stay flat when data and GPUs grow together? | DEEP or generated data |
-| **E6** | How much accuracy do data-shaped cells (IVF) trade for speed, and do uneven clusters slow some GPUs down? | SIFT1M, DEEP |
+| **E2** | How much does each GPU optimization speed up the search, and how close do we get to FAISS? | SIFT1M: 1 million image descriptors, 128 numbers each; one GPU |
+| **E3** | Which way of picking the k best results on a GPU is fastest? | SIFT1M; one GPU |
+| **E4** | Does a fixed search get faster as the parts multiply, and which serial part limits it (Amdahl's law)? | SIFT1M on CPU nodes: 1 to 16 threads on one node, then 2 and 4 nodes |
+| **E5** | Does the time stay flat when data and parts grow together? | SIFT1M subsets, 15,625 vectors per part; CPU nodes |
+| **E6** | How much accuracy do data-shaped cells (IVF) trade for speed, and do uneven clusters slow some parts down? | SIFT1M |
+
+The scaling experiments E4 and E5 run on CPU nodes. Discovery's GPU nodes wait too long in the queue for a series of multi-GPU jobs, and the question is how well the work splits, not how fast a GPU is. The engine runs unchanged with a CPU thread in place of each GPU, so the query broadcast, the gather and the merge are the same code. A CPU computes more slowly than a GPU, which makes the serial share look smaller, so we also measure the serial time and use Amdahl's law to estimate the speedup on GPUs. Everything that needs a GPU (the correctness tests and E2) runs in a single one-GPU job.
 
 **E1 result: with up to a million points, cell lists fail by 16 dimensions.** We put a molecular-dynamics cell grid (4 cells per axis) over uniform random points and searched it for each query's 10 nearest neighbours ([`e1/`](e1/), data in `bench/results/e1_*.csv`).
 
@@ -82,11 +84,8 @@ git clone git@github.com:hughyi/vector-search-engine.git && cd vector-search-eng
 module purge; module load usc; module load cuda
 make test                              # CPU tests
 bash scripts/data/download_sift1m.sh   # SIFT1M into /scratch1/$USER, linked as ./data
-sbatch scripts/slurm/test_gpu.sl       # GPU tests on one A100
-sbatch scripts/slurm/test_engine.sl    # the engine: same results on 1 or 2 GPUs and ranks
-make vsearch                           # the engine, bin/vsearch
-sbatch scripts/slurm/vsearch_1node.sl --base data/sift1m/base.fbin \
-       --query data/sift1m/query.fbin --gt data/sift1m/gt.ibin --k 10
+sbatch scripts/slurm/gpu_all.sl        # GPU tests and SIFT1M timings, one job, any A100/A40/L40S
+sbatch scripts/slurm/scale_cpu.sl      # E4/E5 on one CPU node; again with --nodes=2 and --nodes=4
 ```
 
 E1 runs on any machine with OpenMP: `make e1 && bash e1/run_e1.sh` writes `bench/results/e1_*.csv`. `make e1-gpu` builds the GPU version of the pair histogram.

@@ -1,6 +1,8 @@
 # build output
 bin/
+bin-sm*/
 build/
+build-sm*/
 *.o
 *.d
 
