@@ -8,7 +8,7 @@
 #   make hello     MPI + OpenMP + CUDA + cuBLAS toolchain check (needs nvcc, MPI)
 #   make vsearch   the distributed engine, bin/vsearch (needs nvcc and MPI)
 #   make vsearch-cpu  the same engine without CUDA (--backend cpu only), for laptops
-#   make e1        E1 experiments (not written yet)
+#   make e1        E1 uniform-grid experiment (NumPy and Matplotlib)
 #   make clean
 #
 # Discovery:  module purge; module load usc; module load cuda; make test
@@ -140,7 +140,7 @@ vsearch: $(BIN)/vsearch
 vsearch-cpu: $(BIN)/vsearch-cpu
 
 e1:
-	@echo "The E1 programs (e1/) are not written yet." && exit 1
+	$(PYTHON) e1/uniform_grid.py
 
 clean:
 	rm -rf $(BUILD) $(BIN)
