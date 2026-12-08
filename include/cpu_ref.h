@@ -9,6 +9,17 @@
 
 namespace vs {
 
+// Squared L2 distance accumulated in double, stored as float. cpu_knn and the
+// IVF index both use it, so their distances agree bit for bit.
+inline float sq_dist_ref(const float* a, const float* b, int d) {
+  double acc = 0.0;
+  for (int j = 0; j < d; ++j) {
+    const double t = static_cast<double>(a[j]) - static_cast<double>(b[j]);
+    acc += t * t;
+  }
+  return static_cast<float>(acc);
+}
+
 // For each of the nq queries, finds the k nearest of the nb base vectors by
 // squared L2 distance.
 //   - Distances are accumulated in double and stored as float.

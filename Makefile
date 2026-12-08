@@ -11,6 +11,8 @@
 #   make e1        E1 programs bin/e1_cells and bin/e1_dim (CPU); run them with bash e1/run_e1.sh
 #   make e1-gpu    bin/e1_dim_gpu, the pair histogram on the GPU (needs nvcc)
 #   make bintool   bin/bintool: convert SIFT1M to fbin/ibin, crop and inspect data files
+#   make e6        bin/e6_ivf, the IVF experiment (CPU); run it with bash e6/run_e6.sh
+#   make figures   bin/figures: draws docs/figures/*.svg from bench/results/*.csv
 #   make clean
 #
 # Discovery:  module purge; module load usc; module load cuda; make test
@@ -49,11 +51,12 @@ INC   := -Iinclude
 
 # Host (CPU) sources shared by the engine and the tests.
 HOST_SRCS := src/io.cpp src/bin_tools.cpp src/cpu_ref.cpp src/options.cpp src/results_csv.cpp \
-             src/cpu_searcher.cpp
+             src/cpu_searcher.cpp src/ivf/kmeans.cpp src/ivf/ivf.cpp
 HOST_OBJS := $(HOST_SRCS:%.cpp=$(BUILD)/%.o)
 
 TEST_SRCS := tests/test_io.cpp tests/test_cpu_ref.cpp tests/test_topk_merge.cpp \
-             tests/test_options.cpp tests/test_results_csv.cpp tests/test_e1.cpp
+             tests/test_options.cpp tests/test_results_csv.cpp tests/test_e1.cpp tests/test_ivf.cpp \
+             tests/test_figures.cpp
 TEST_BINS := $(TEST_SRCS:tests/%.cpp=$(BIN)/tests/%)
 
 # E1 (cell lists and pair distances in d dimensions): shared code, linked by
@@ -63,7 +66,7 @@ E1_OBJS      := $(BUILD)/e1/cells.o $(BUILD)/e1/pairs.o
 E1_STUB_OBJ  := $(BUILD)/e1/pair_hist_stub.o
 E1_CUDA_OBJ  := $(BUILD)/e1/pair_dist_hist.o
 
-.PHONY: all tests test gpu-tests test-gpu hello vsearch vsearch-cpu e1 e1-gpu bintool clean
+.PHONY: all tests test gpu-tests test-gpu hello vsearch vsearch-cpu e1 e1-gpu e6 figures bintool clean
 .DEFAULT_GOAL := all
 
 all: tests
@@ -186,9 +189,29 @@ $(BIN)/bintool: $(BUILD)/src/bintool.o $(HOST_OBJS)
 
 bintool: $(BIN)/bintool
 
+# ---- E6 (IVF on the CPU) and the figures ----
+$(BIN)/e6_ivf: $(BUILD)/e6/ivf_bench.o $(HOST_OBJS)
+	@mkdir -p $(dir $@)
+	$(CXX) $(OMPFLAGS) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+FIG_OBJS := $(BUILD)/viz/svgplot.o $(BUILD)/viz/figures.o
+$(BIN)/figures: $(FIG_OBJS)
+	@mkdir -p $(dir $@)
+	$(CXX) $(OMPFLAGS) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+# test_figures checks the plotting helpers and the scaling fits.
+$(BIN)/tests/test_figures: $(BUILD)/tests/test_figures.o $(BUILD)/viz/svgplot.o $(HOST_OBJS)
+	@mkdir -p $(dir $@)
+	$(CXX) $(OMPFLAGS) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+.SECONDARY: $(BUILD)/e6/ivf_bench.o $(FIG_OBJS)
+
+e6: $(BIN)/e6_ivf
+figures: $(BIN)/figures
+
 clean:
 	rm -rf $(BUILD) $(BIN)
 
 -include $(HOST_OBJS:.o=.d) $(TEST_SRCS:%.cpp=$(BUILD)/%.d) $(ENGINE_OBJS:.o=.d) $(BUILD)/src/gpu_stub.d \
          $(E1_OBJS:.o=.d) $(E1_STUB_OBJ:.o=.d) $(BUILD)/e1/cell_occupancy.d $(BUILD)/e1/dimension.d \
-         $(BUILD)/src/bintool.d
+         $(BUILD)/src/bintool.d $(BUILD)/e6/ivf_bench.d $(FIG_OBJS:.o=.d)

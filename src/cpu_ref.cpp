@@ -37,12 +37,7 @@ void cpu_knn(const float* base, int64_t nb, const float* queries, int64_t nq, in
       // Max-heap of the k best so far (front = current worst under result_less).
       for (int64_t i = 0; i < nb; ++i) {
         const float* xv = base + i * d;
-        double acc = 0.0;
-        for (int j = 0; j < d; ++j) {
-          const double t = static_cast<double>(qv[j]) - static_cast<double>(xv[j]);
-          acc += t * t;
-        }
-        const Neighbor c{static_cast<float>(acc), static_cast<int32_t>(i)};
+        const Neighbor c{sq_dist_ref(qv, xv, d), static_cast<int32_t>(i)};
         if (static_cast<int>(heap.size()) < k) {
           heap.push_back(c);
           std::push_heap(heap.begin(), heap.end(), less);
