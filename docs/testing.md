@@ -34,5 +34,7 @@ Test 6 therefore counts a returned vector as correct when its distance is at mos
 - [x] Near ties: a float version of v0 passes test 1 exactly, and swaps of nearly equal neighbours are told apart from real id bugs
 - [x] The data tool (`bin/bintool`): converting SIFT1M files, cropping across read blocks, and rejecting bad rows, NaN values and wrong sizes without leaving a file behind
 - [x] E1: every point sits in exactly one cell list; the cell-list recall and the scanned fractions equal a direct count; the parallel pair histogram equals a serial double loop; uniform data in 2, 3 and 5 dimensions comes out as 2, 3 and 5 dimensions (within 15%) with both dimension estimates
+- [x] E6 (IVF): k-means finds well-separated clusters and survives empty ones; every vector sits once in the list of its nearest centroid; with every list probed the search returns exactly the CPU reference; recall never drops as more lists are probed
+- [x] Figures: the Amdahl fit and the Karp-Flatt metric give back the serial fraction of exact Amdahl data; CSV reading; the SVG writer
 
 `make test-gpu` also checks that E1's GPU pair histogram equals the CPU one count for count (`tests/test_e1_gpu.cu`, written, waiting for its first GPU run).

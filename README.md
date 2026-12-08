@@ -1,15 +1,15 @@
 # Distributed GPU Vector Search
 
-A search engine that finds the most similar items in a database of millions of vectors, with the work split across several GPUs and computers. Written from scratch in C++/CUDA, MPI and OpenMP for USC's CSCI 596 (Scientific Computing and Visualization) and run on the university's Discovery cluster with NVIDIA A100 GPUs.
+We took the high-performance computing techniques of USC's CSCI 596 (MPI, OpenMP, CUDA, and the methods of molecular dynamics) to an AI workload, vector search, to see which of them still work. The project is a search engine written from scratch in C++/CUDA with MPI and OpenMP, and the experiments that test each technique.
 
 > [!NOTE]
-> **Work in progress.** The single-GPU search and the multi-GPU engine are written. The engine's MPI and OpenMP side already gives identical results however the database is split, tested with a CPU stand-in for the GPUs; nothing has run on a GPU yet (Discovery's GPU queue is long), so there are no performance numbers yet. The first experiment (E1) is done on the CPU, and the scaling experiments will run on CPU nodes.
+> **Work in progress.** The engine and the GPU search are written, and the engine gives identical results however the database is split (tested with CPU threads in place of GPUs). Nothing has run on a GPU yet because Discovery's GPU queue is long, so there are no GPU timings yet.
 
-## What it does
+## What we are doing
 
-AI systems turn images and text into **vectors**: lists of a few hundred numbers, where similar things get similar numbers. "Find photos like this one" or "find the documents that answer this question" (the retrieval step of RAG) then becomes one question: **given a query vector, which k vectors in the database are closest to it?**
+AI systems turn documents and photos into **vectors**: lists of a few hundred numbers in which similar things get similar numbers. Answering a question (the retrieval step of RAG) or finding similar photos then starts with one task: **find the k vectors closest to a query.** A molecular-dynamics code solves the same problem when it finds the atoms near each atom, so we asked which of the course's techniques for it still work for AI vectors.
 
-This engine answers that question exactly, by comparing the query with every vector, and it splits the work across GPUs:
+Our engine compares the query with every vector (exact search) and splits the database across nodes and GPUs, with one MPI rank per node and one OpenMP thread per GPU. Only short lists of best results travel; the database never moves.
 
 ```mermaid
 flowchart LR
@@ -31,80 +31,58 @@ flowchart LR
     R --> M["rank 0 merges them<br/>into the final k nearest"]
 ```
 
-The database is cut into equal parts, one per GPU. Only the small lists of best results travel between computers, never the database. Inside each GPU the search walks through its part in chunks and keeps the best k found so far, so the full table of query-to-vector distances never has to fit in memory.
-
-## The question behind it
-
-Physics simulations solve the same problem. A molecular-dynamics code has to find the atoms near each atom, and it uses two tricks from this course: a **cell list** (cut space into small boxes, look only in the 27 boxes around an atom) and **spatial decomposition** (give each processor its own region). We want to find out which of these tricks still work when space has 128 dimensions instead of 3.
-
 <p align="center">
   <img src="docs/figures/overview.svg" width="100%"
        alt="Left: a molecular-dynamics cell list, where each atom scans the 27 uniform cells around it. Right: vector search with data-adaptive cells, where a query scans only the few cells nearest to it.">
 </p>
 
-Left: the cell list from molecular dynamics. Right: IVF (inverted file), the cells that search libraries such as FAISS shape around the data; a query scans only the few nearest cells. Our engine compares the query with every vector for now, and IVF is a later experiment (E6).
+Left: the molecular-dynamics cell list checks the 27 cells around an atom. Right: IVF (inverted file), the cells that search libraries such as FAISS draw around the data; a query scans only the few nearest cells.
 
-What we expect, and what the experiments will test:
+## Results
 
-1. **Cell lists stop working.** Even with two slices per axis, a 128-dimensional grid has 2<sup>128</sup> ≈ 10<sup>38</sup> boxes, so almost all are empty, and every point has 3<sup>128</sup> ≈ 10<sup>61</sup> neighbouring boxes. Distances between random points also become nearly equal. Real data should escape this because its points lie near a much lower-dimensional surface (its intrinsic dimension), which is why search libraries can use cells shaped by the data (k-means clusters, called IVF) instead of a grid.
-2. **Splitting the work still works.** Giving each GPU a part of the database and merging small result lists should scale the way splitting space across processors does in a simulation. Unlike a simulation, the parts never need each other's data: a query's distance to a vector depends on that vector alone, so no boundary atoms have to be copied between processors.
-3. **The speed can be explained.** We build the GPU search one optimization at a time, compare it with FAISS (Meta's vector search library), and explain the remaining gap from the hardware's limits with a roofline model.
+The measurements below are stored as CSV files in [`bench/results/`](bench/results/).
 
-## Experiments
+**1. The cell list breaks by 16 dimensions.** We put a molecular-dynamics cell grid (4 cells per axis) over random points and searched it for each query's 10 nearest neighbours. Searching only the query's own cell misses most of them from 5 to 7 dimensions on. Adding the neighbouring cells finds them, but from 11, 13 and 16 dimensions (10<sup>4</sup>, 10<sup>5</sup> and 10<sup>6</sup> points) there are more cells to check than points to compare. AI vectors have hundreds of dimensions.
 
-| | Question | Data |
-| --- | --- | --- |
-| **E1** | At what dimension do cell lists break down, and how many dimensions does real data actually use? | random points in 2 to 128 dimensions; SIFT1M, DEEP, CLIP |
-| **E2** | How much does each GPU optimization speed up the search, and how close do we get to FAISS? | SIFT1M: 1 million image descriptors, 128 numbers each; one GPU |
-| **E3** | Which way of picking the k best results on a GPU is fastest? | SIFT1M; one GPU |
-| **E4** | Does a fixed search get faster as the parts multiply, and which serial part limits it (Amdahl's law)? | SIFT1M on CPU nodes: 1 to 16 threads on one node, then 2 and 4 nodes |
-| **E5** | Does the time stay flat when data and parts grow together? | SIFT1M subsets, 15,625 vectors per part; CPU nodes |
-| **E6** | How much accuracy do data-shaped cells (IVF) trade for speed, and do uneven clusters slow some parts down? | SIFT1M |
+<img src="docs/figures/e1_cells.svg" width="820" alt="Left: the share of true neighbours found in the query's own cell falls below one half at 5 to 7 dimensions. Right: the number of neighbour cells grows exponentially and passes 10^4, 10^5 and 10^6 points at d = 11, 13 and 16.">
 
-The scaling experiments E4 and E5 run on CPU nodes. Discovery's GPU nodes wait too long in the queue for a series of multi-GPU jobs, and the question is how well the work splits, not how fast a GPU is. The engine runs unchanged with a CPU thread in place of each GPU, so the query broadcast, the gather and the merge are the same code. A CPU computes more slowly than a GPU, which makes the serial share look smaller, so we also measure the serial time and use Amdahl's law to estimate the speedup on GPUs. Everything that needs a GPU (the correctness tests and E2) runs in a single one-GPU job.
-
-**E1 result: with up to a million points, cell lists fail by 16 dimensions.** We put a molecular-dynamics cell grid (4 cells per axis) over uniform random points and searched it for each query's 10 nearest neighbours ([`e1/`](e1/), data in `bench/results/e1_*.csv`).
-
-<img src="docs/figures/e1_cells.png" width="760" alt="Left: the share of true neighbours found in the query's own cell falls below one half at 5 to 7 dimensions. Right: the number of neighbour cells grows exponentially and passes 10^4, 10^5 and 10^6 points at d = 11, 13 and 16.">
-
-Searching only the query's own cell misses most true neighbours from 5 to 7 dimensions on. Adding the neighbouring cells finds them, but from 11, 13 and 16 dimensions there are more cells to check than points, so comparing every point is cheaper.
-
-**Real data uses far fewer dimensions than it has.** How fast the number of neighbours grows with distance tells how many dimensions the data really uses: doubling the radius multiplies the neighbours by 2<sup>D</sup> in D dimensions. We measured it in two standard ways (pair counts, and distances to the nearest neighbours) on 10,000-point samples:
+**2. Real data uses far fewer dimensions than it has.** How fast the number of neighbours grows with distance gives the dimension the data really uses: doubling the radius multiplies the neighbours by 2<sup>D</sup> in D dimensions. Measured in two standard ways on 10,000-point samples:
 
 | Data | Numbers per vector | Behaves like (pair counts) | Behaves like (nearest neighbours) |
 | --- | --- | --- | --- |
 | Random points, a check with a known answer | 8 | 7.0 | 7.1 |
 | Random points | 128 | 52 | 57 |
-| **SIFT1M** | **128** | **9** | **19** |
+| **SIFT1M** (image descriptors) | **128** | **9** | **19** |
 
-Random 128-dimensional points come out below 128 only because 10,000 points are too few to show that many dimensions. SIFT1M, measured the same way, behaves like a 9 to 19 dimensional space: its points lie close to a low-dimensional surface. That is why cells shaped by the data (IVF, the right half of the picture above) work where a uniform grid fails.
+Random points come out somewhat low (points near the edges of the cube have fewer neighbours, and 10,000 points are too few to show 128 dimensions), but SIFT1M, measured the same way, behaves like a 9 to 19 dimensional space: its points lie close to a low-dimensional surface.
 
-The optimization steps measured in E2 are a straightforward kernel (v0), shared-memory tiling (v1), register blocking (v2), the distance rewritten as a matrix multiplication with cuBLAS (v3), and v3 in half precision on tensor cores (v4). Every version stays in the code behind a command-line flag.
+**3. Cells shaped by the data work.** We built IVF on the CPU (k-means centroids, one list of vectors per centroid) and searched SIFT1M: 1 million vectors, 1,000 queries. With 1,024 lists, scanning the 16 nearest compares each query with 1.7% of the database and finds 92% of its true 10 nearest neighbours, 53 times faster than comparing everything on the same CPU (an Apple M4 Pro, 14 threads); scanning 3.4% finds 98%.
 
-The [image-by-example demo](demo/README.md) lets you choose a COCO query photo, compare its five closest matches, and inspect how two CPU shards contributed to the result. Download [the standalone HTML](demo/image-search.html) and open it in a browser. The demo guide also covers live text search and the 16-frame OVITO embedding map.
+<img src="docs/figures/e6_ivf.svg" width="560" alt="Recall at 10 against the share of the database scanned, for 256 and 1024 lists: recall rises from about 0.4 at 0.1 percent to 0.92 at 1.7 percent and 0.98 at 3.4 percent with 1024 lists.">
 
-## Correct before fast
+The lists are uneven (4 to 4,186 vectors, 977 on average). Split across 16 parts by rows, as the engine splits the database, the busiest part does 9 to 11% more work than the average. Giving each part whole lists, as each processor owns a region in parallel molecular dynamics, sends a query to fewer parts (1 to 10 of 16 on average when scanning 1 to 16 lists), but the busiest part does 12 to 36% more.
 
-Every GPU result is checked against a simple CPU search. Ties between equally distant vectors are broken by the smaller id, so the answer is exactly the same however the database is split into chunks, GPUs or computers. That turns "1 GPU gives the same answer as 4 GPUs" into a test with an exact answer. The tests and their status are listed in [docs/testing.md](docs/testing.md).
+**4. Splitting the work is correct; its speed is next.** The engine returns identical results on 1, 2 and 4 parts, because ties between equally distant vectors go to the smaller id ([tests](docs/testing.md)). Strong and weak scaling on Discovery's CPU nodes, and the GPU kernels measured step by step against FAISS, are still to run.
 
-## Build and run
+## Why it matters
 
-On Discovery, from a login node:
+- **The cell idea carries over; the uniform grid does not.** A cell list pays off when the data's real dimension is low. SIFT1M has 128 numbers per vector but behaves like 9 to 19 dimensions, and cells drawn around its data (IVF) do what a grid cannot.
+- **Spatial decomposition carries over more easily than in molecular dynamics.** A query's distance to a vector depends on that vector alone, so the parts never exchange boundary atoms (no atom caching), and only short top-k lists travel. Where the data lives still matters: parts that own whole clusters communicate less but balance worse, the same trade-off as in parallel molecular dynamics.
+- **The core computation is the one from the course.** Exact search and IVF both come down to computing many query-to-vector distances and keeping the k smallest, the all-pairs pattern of the course's pair-distribution kernel.
+
+## Run it
 
 ```bash
-git clone git@github.com:hughyi/vector-search-engine.git && cd vector-search-engine
-module purge; module load usc; module load cuda
-make test                              # CPU tests
-bash scripts/data/download_sift1m.sh   # SIFT1M into /scratch1/$USER, linked as ./data
-sbatch scripts/slurm/gpu_all.sl        # GPU tests and SIFT1M timings, one job, any A100/A40/L40S
-sbatch scripts/slurm/scale_cpu.sl      # E4/E5 on one CPU node; again with --nodes=2 and --nodes=4
+make test                                 # CPU tests (on macOS: make test CXX=g++-16)
+bash scripts/data/download_sift1m.sh      # SIFT1M, converted by bin/bintool
+make e1 e6 figures
+bash e1/run_e1.sh && bash e6/run_e6.sh    # E1 and E6 on the CPU
+bin/figures                               # docs/figures/*.svg from bench/results/*.csv
+sbatch scripts/slurm/gpu_all.sl           # Discovery: GPU tests and timings in one job
+sbatch scripts/slurm/scale_cpu.sl         # Discovery: scaling (also with --nodes=2 and --nodes=4)
 ```
 
-E1 runs on any machine with OpenMP: `make e1 && bash e1/run_e1.sh` writes `bench/results/e1_*.csv`. `make e1-gpu` builds the GPU version of the pair histogram.
-
-`bin/vsearch --help` lists the options. `scripts/check_env.sh` and `scripts/slurm/env_check.sl` check the toolchain, and [`scripts/slurm/`](scripts/slurm/) has job scripts for one node, two nodes and one process per GPU. Without a GPU, `make vsearch-cpu` builds the same engine with a CPU stand-in for the GPUs (`--backend cpu`); on macOS add `CXX=g++-16`.
-
-The course concepts behind each part of the code, with links to the lines where they are used, are listed in [docs/course-concepts.md](docs/course-concepts.md).
+The [demo](demo/README.md) searches COCO photos by text or by photo with CLIP vectors. [docs/course-concepts.md](docs/course-concepts.md) links each course concept to the code that uses it.
 
 ---
 
