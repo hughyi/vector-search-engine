@@ -62,7 +62,7 @@ Random points come out somewhat low (points near the edges of the cube have fewe
 
 The lists are uneven (4 to 4,186 vectors, 977 on average). Split across 16 parts by rows, as the engine splits the database, the busiest part does 9 to 11% more work than the average. Giving each part whole lists, as each processor owns a region in parallel molecular dynamics, sends a query to fewer parts (1 to 10 of 16 on average when scanning 1 to 16 lists), but the busiest part does 12 to 36% more.
 
-**4. Splitting the work is correct; its speed is next.** The engine returns identical results on 1, 2 and 4 parts, because ties between equally distant vectors go to the smaller id ([tests](docs/testing.md)). Strong and weak scaling on Discovery's CPU nodes, and the GPU kernels measured step by step against FAISS, are still to run.
+**4. Splitting the work is correct; its speed is next.** The engine returns identical results on 1, 2 and 4 parts, because ties between equally distant vectors go to the smaller id ([tests](docs/testing.md)). Strong and weak scaling on Discovery's CPU nodes and the GPU timings are still to run.
 
 ## Why it matters
 
@@ -73,13 +73,14 @@ The lists are uneven (4 to 4,186 vectors, 977 on average). Split across 16 parts
 ## Run it
 
 ```bash
+module purge; module load usc; module load cuda   # on Discovery
 make test                                 # CPU tests (on macOS: make test CXX=g++-16)
 bash scripts/data/download_sift1m.sh      # SIFT1M, converted by bin/bintool
 make e1 e6 figures
 bash e1/run_e1.sh && bash e6/run_e6.sh    # E1 and E6 on the CPU
 bin/figures                               # docs/figures/*.svg from bench/results/*.csv
-sbatch scripts/slurm/gpu_all.sl           # Discovery: GPU tests and timings in one job
-sbatch scripts/slurm/scale_cpu.sl         # Discovery: scaling (also with --nodes=2 and --nodes=4)
+sbatch scripts/slurm/gpu_all.sl           # GPU tests and timings in one job
+sbatch scripts/slurm/scale_cpu.sl         # scaling; repeat with --nodes=2 and --nodes=4
 ```
 
 The [demo](demo/README.md) searches COCO photos by text or by photo with CLIP vectors. [docs/course-concepts.md](docs/course-concepts.md) links each course concept to the code that uses it.

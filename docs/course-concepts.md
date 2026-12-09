@@ -12,7 +12,7 @@ The course's parallel-computing patterns appear in the code where they are used,
 | Linked-list cell method (`lmd.c`: `head[]`, `lscl[]`) | E1's [cell list in d dimensions](../e1/cells.cpp#L75), over the occupied cells only because `head[]` would need m<sup>d</sup> entries; the [IVF lists](../src/ivf/ivf.cpp#L27), built as `head`/`next` linked lists and then copied into one array |
 | Data re-ordering for locality (Optimizing MD lecture) | the [IVF lists](../src/ivf/ivf.cpp#L42) store their vectors contiguously, so a scan reads memory in order |
 | Grid-stride loops (`pi.cu`: `i += nthreads*nblocks`) | [norms](../src/kernels/norms.cu#L9) and the [top-k helper kernels](../src/kernels/topk.cu#L30) |
-| Data privatization (`hpi.c`, `hmd.c`) | per-thread heaps in [`cpu_knn`](../src/cpu_ref.cpp#L25), per-thread result buffers in the [engine](../src/engine.cpp#L235), per-thread histograms in E1's [CPU pair histogram](../e1/pairs.cpp#L21), per-thread centroid sums in [k-means](../src/ivf/kmeans.cpp#L71) |
+| Data privatization (`hpi.c`, `hmd.c`) | per-thread heaps in [`cpu_knn`](../src/cpu_ref.cpp#L25), per-thread result buffers in the [engine](../src/engine.cpp#L235), per-thread histograms in E1's [CPU pair histogram](../e1/pairs.cpp#L21), per-thread centroid sums in [k-means](../src/ivf/kmeans.cpp#L72) |
 | OpenMP `reduction` clause (`hpi.c`) | E1's [per-query recall sums](../e1/cells.cpp#L165) |
 | Padding against false sharing | [`Timings`](../include/common.h#L100) and the engine's [thread clocks](../src/engine.cpp#L60) fill one 64-byte cache line each |
 | Order-invariant results | the (distance, id) order in [`result_less`](../include/topk_merge.h#L35) |
