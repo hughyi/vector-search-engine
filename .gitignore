@@ -32,3 +32,6 @@ __pycache__/
 .DS_Store
 .vscode/
 .omc/
+
+# live demo downloads and outputs (bash demo/run_demo.sh)
+/demo-data/
