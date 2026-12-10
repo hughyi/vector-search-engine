@@ -15,6 +15,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "analysis.h"
@@ -161,13 +162,17 @@ void e6_ivf() {
 // ---------------------------------------------------------------------------
 // E4/E5: speedup (with the ideal line and the Amdahl fit) and efficiency.
 // ---------------------------------------------------------------------------
-// Median time per number of parts P (the CSV's gpus column counts the parts).
+// Median time per number of parts P (the CSV's gpus column counts the parts),
+// from the one-node runs or from the runs on several nodes. They are kept
+// apart because nodes can have different CPU models: the one-node runs share
+// one machine, so only they give a clean curve and the Amdahl fit.
 // Rows for the same P but a different problem size (nb, nq) would be pooled
 // by mistake, so they are reported.
-std::map<int, double> times_by_p(const viz::Table& t) {
+std::map<int, double> times_by_p(const viz::Table& t, bool multi_node) {
   std::map<int, std::vector<double>> v;
   std::map<int, std::set<std::string>> sizes;
   for (size_t r = 0; r < t.rows.size(); ++r) {
+    if ((t.num(r, "nodes") > 1) != multi_node) continue;
     const int p = static_cast<int>(t.num(r, "gpus"));
     v[p].push_back(t.num(r, "t_total_s"));
     sizes[p].insert(t.get(r, "nb") + "x" + t.get(r, "nq"));
@@ -184,11 +189,21 @@ void scaling() {
   const bool has_strong = viz::read_table(results_dir + "/e4_strong_cpu.csv", strong);
   const bool has_weak = viz::read_table(results_dir + "/e5_weak_cpu.csv", weak);
   if (!has_strong && !has_weak) return;
-  const std::map<int, double> ts = has_strong ? times_by_p(strong) : std::map<int, double>{};
-  const std::map<int, double> tw = has_weak ? times_by_p(weak) : std::map<int, double>{};
+  const std::map<int, double> ts = has_strong ? times_by_p(strong, false) : std::map<int, double>{};
+  const std::map<int, double> tw = has_weak ? times_by_p(weak, false) : std::map<int, double>{};
   if ((!ts.empty() && !ts.count(1)) || (!tw.empty() && !tw.count(1))) {
     std::printf("scaling: no run with P = 1 yet, nothing to compare against\n");
     return;
+  }
+  // Several nodes: printed against the one-node T(1), not drawn.
+  for (const auto& [name, tab, t1] : {std::tuple{"E4 strong", &strong, &ts}, std::tuple{"E5 weak", &weak, &tw}}) {
+    if (t1->empty()) continue;
+    const std::map<int, double> tm = times_by_p(*tab, true);
+    for (const auto& [p, t] : tm) {
+      const double s = t1->at(1) / t;
+      std::printf("%s, several nodes: P = %d, T = %.4f s, %s = %.3f\n", name, p, t,
+                  std::string(name) == "E4 strong" ? "speedup" : "efficiency", s);
+    }
   }
   int pmax = 1;
   for (const auto& m : {ts, tw})
@@ -197,7 +212,7 @@ void scaling() {
   for (int p = 1; p <= pmax * 2; p *= 2) pt.push_back(p);
 
   svg::Figure fig(1000, 400);
-  svg::Panel& a = fig.add(0, 0, 500, 400, "Strong scaling: speedup");
+  svg::Panel& a = fig.add(0, 0, 500, 400, "Strong scaling on one node: speedup");
   a.x = {0.85, pt.back() * 1.15, true, pt, {}, "parts P (one thread per part)"};
   a.y = {0.85, pt.back() * 1.15, true, pt, {}, "speedup T(1) / T(P)"};
   a.line({1, pt.back()}, {1, pt.back()}, svg::kMuted, 1.2, "4,4");
@@ -269,7 +284,7 @@ void e2_gpu() {
     if (!qps.count(lab)) labels.push_back(lab);
     qps[lab].push_back(t.num(r, "qps"));
   }
-  if (labels.empty()) return;
+  if (labels.size() < 2) return;  // a figure compares versions; one is quoted in the text
   double top = 0;
   for (const auto& l : labels) top = std::max(top, viz::median(qps[l]));
   svg::Figure fig(640, 400);

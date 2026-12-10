@@ -2,16 +2,16 @@
 
 Every result list is ordered by **(distance, id)**: ties between equally distant vectors go to the smaller id. Because of that, the answer does not depend on the chunk size, the number of GPUs or the order in which partial results are merged, and each test below has one exact expected answer.
 
-`make test` runs the CPU tests on any machine. `make test-gpu` runs the GPU tests; on Discovery, `sbatch scripts/slurm/test_gpu.sl` does it on one A100. The code refers to the tests by these numbers.
+`make test` runs the CPU tests on any machine. `make test-gpu` runs the GPU tests; on Discovery, `sbatch scripts/slurm/gpu_all.sl` runs them, then the timings, on any recent GPU. The code refers to the tests by these numbers.
 
 | # | Test | Status |
 | --- | --- | --- |
-| 1 | Random data (100 queries, 10,000 vectors, 128 dimensions, k = 10): GPU kernel v0 returns the same ids as the CPU search, distances within 10<sup>-4</sup> | CPU side passes, GPU side written |
+| 1 | Random data (100 queries, 10,000 vectors, 128 dimensions, k = 10): GPU kernel v0 returns the same ids as the CPU search, distances within 10<sup>-4</sup> | passes on an NVIDIA A40: 100 of 100 rows, largest relative distance error 5.1 × 10<sup>-7</sup> |
 | 2 | Kernels v1 and v2 match v0; v3 and v4 (matrix-multiplication form) reach recall ≥ 0.999 against the CPU search | not yet |
-| 3 | Top-k kernels t1 and t2 return the same ids as t0 | t0 against a CPU sort written; t1 and t2 not yet |
-| 4 | Bit-identical results for any chunk and batch size | written |
+| 3 | Top-k kernels t1 and t2 return the same ids as t0 | t0 passes against a CPU sort on an A40 (30 of 30 tiles); t1 and t2 not yet |
+| 4 | Bit-identical results for any chunk and batch size | passes on an A40 (7 of 7 shapes, plus exact ties and large batches) |
 | 5 | Same ids and distances on 1 GPU, 2 GPUs, 2 ranks and 2 nodes | passes with the CPU backend on one machine; GPU and two-node runs written |
-| 6 | SIFT1M: recall@10 = 1.0 against the ground truth that ships with it | written |
+| 6 | SIFT1M: recall@10 = 1.0 against the ground truth that ships with it | passes on an A40: 1.0 on all 10,000 queries counting ties (0.99944 plain id overlap) |
 | 7 | `MPI_Gather` and the custom `MPI_Op` merge give the same results | passes with the CPU backend on one machine; GPU run written |
 
 "Written" means the test exists and is waiting for its first run on a GPU.
@@ -37,4 +37,4 @@ Test 6 therefore counts a returned vector as correct when its distance is at mos
 - [x] E6 (IVF): k-means finds well-separated clusters and survives empty ones; every vector sits once in the list of its nearest centroid; with every list probed the search returns exactly the CPU reference; recall never drops as more lists are probed
 - [x] Figures: the Amdahl fit and the Karp-Flatt metric give back the serial fraction of exact Amdahl data; CSV reading; the SVG writer
 
-`make test-gpu` also checks that E1's GPU pair histogram equals the CPU one count for count (`tests/test_e1_gpu.cu`, written, waiting for its first GPU run).
+`make test-gpu` also checks that E1's GPU pair histogram equals the CPU one count for count (`tests/test_e1_gpu.cu`); it passes on an A40.

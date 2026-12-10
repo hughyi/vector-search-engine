@@ -2,9 +2,6 @@
 
 We took the high-performance computing techniques of USC's CSCI 596 (MPI, OpenMP, CUDA, and the methods of molecular dynamics) to an AI workload, vector search, to see which of them still work. The project is a search engine written from scratch in C++/CUDA with MPI and OpenMP, and the experiments that test each technique.
 
-> [!NOTE]
-> **Work in progress.** The engine and the GPU search are written, and the engine gives identical results however the database is split (tested with CPU threads in place of GPUs). Nothing has run on a GPU yet because Discovery's GPU queue is long, so there are no GPU timings yet.
-
 ## What we are doing
 
 AI systems turn documents and photos into **vectors**: lists of a few hundred numbers in which similar things get similar numbers. Answering a question (the retrieval step of RAG) or finding similar photos then starts with one task: **find the k vectors closest to a query.** A molecular-dynamics code solves the same problem when it finds the atoms near each atom, so we asked which of the course's techniques for it still work for AI vectors.
@@ -62,12 +59,28 @@ Random points come out somewhat low (points near the edges of the cube have fewe
 
 The lists are uneven (4 to 4,186 vectors, 977 on average). Split across 16 parts by rows, as the engine splits the database, the busiest part does 9 to 11% more work than the average. Giving each part whole lists, as each processor owns a region in parallel molecular dynamics, sends a query to fewer parts (1 to 10 of 16 on average when scanning 1 to 16 lists), but the busiest part does 12 to 36% more.
 
-**4. Splitting the work is correct; its speed is next.** The engine returns identical results on 1, 2 and 4 parts, because ties between equally distant vectors go to the smaller id ([tests](docs/testing.md)). Strong and weak scaling on Discovery's CPU nodes and the GPU timings are still to run.
+**4. Splitting the work scales, and the parts barely need to talk.** The engine returns identical results however the database is split, because ties between equally distant vectors go to the smaller id, and on the GPU it finds the exact 10 nearest neighbours of all 10,000 SIFT1M queries ([tests](docs/testing.md)). Searching all 1 million SIFT1M vectors on Discovery:
+
+| Hardware | Queries per second |
+| --- | --- |
+| 1 CPU core | 9.4 |
+| 1 node, 16 CPU cores | 127 |
+| 4 nodes, 64 CPU cores | 379 |
+| 1 NVIDIA A40 GPU | 859 |
+| 2 NVIDIA A40 GPUs | 1,717 |
+
+Neither side is tuned yet. The CPU runs our plain reference loop (AMD EPYC 7542 nodes; the 4-node run also had two EPYC 7513). The GPU runs our simplest kernel, which reaches 0.6% of the A40's peak arithmetic rate (220 of 37,400 GFLOP/s); faster kernels (shared-memory tiles, then cuBLAS matrix multiplication) are the next step.
+
+<img src="docs/figures/scaling.svg" width="820" alt="Left: speedup on one node rises to 13.5 at 16 cores, close to the ideal line, with an Amdahl fit of 1.41% serial fraction. Right: strong and weak efficiency both stay above 0.92 up to 8 cores and reach 0.84 at 16.">
+
+- **One node.** 16 cores search 13.5 times faster than one (84% efficiency), and with the work per core fixed, efficiency is also 84%. Amdahl's law fits a serial fraction of 1.4%, but the steps that really are serial (broadcasting the queries, gathering and merging the results) take under 1 ms of a 4 s run. The loss comes from the cores slowing each other down: with the same work per core, 16 cores take 19% longer than one.
+- **Two GPUs** are 2.00 times faster than one; communication takes 0.2 ms of 5.8 s.
+- **Several nodes: the slowest node sets the pace.** The 2-node job got one AMD node and one older Intel node; the faster node waited 2.3 s of the 4.1 s, so the job was no faster than one node. The 4-node job mixed two AMD models, and its fastest node waited 0.5 s of 1.3 s. Equal parts suit equal processors only, the load-balancing problem of parallel molecular dynamics.
 
 ## Why it matters
 
 - **The cell idea carries over; the uniform grid does not.** A cell list pays off when the data's real dimension is low. SIFT1M has 128 numbers per vector but behaves like 9 to 19 dimensions, and cells drawn around its data (IVF) do what a grid cannot.
-- **Spatial decomposition carries over more easily than in molecular dynamics.** A query's distance to a vector depends on that vector alone, so the parts never exchange boundary atoms (no atom caching), and only short top-k lists travel. Where the data lives still matters: parts that own whole clusters communicate less but balance worse, the same trade-off as in parallel molecular dynamics.
+- **Spatial decomposition carries over more easily than in molecular dynamics.** A query's distance to a vector depends on that vector alone, so the parts never exchange boundary atoms (no atom caching), and only short top-k lists travel (under 1 ms per run). What limits scaling is load balance: the slowest processor sets the pace, and parts that own whole clusters communicate less but balance worse, the same trade-off as in parallel molecular dynamics.
 - **The core computation is the one from the course.** Exact search and IVF both come down to computing many query-to-vector distances and keeping the k smallest, the all-pairs pattern of the course's pair-distribution kernel.
 
 ## Run it

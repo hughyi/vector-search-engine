@@ -1,0 +1,8 @@
+label,experiment,dataset,nb,nq,d,k,kernel,topk,batch,chunk,streams,mode,nodes,gpus,gather,repeat,t_total_s,t_compute_s,t_comm_s,t_max_rank_s,qps,recall_at_k,gflops,gbps,gpu_name
+cpu-1n-1t,E4,sift1m,1000000,500,128,10,cpu,cpu,1024,1048576,1,rank-per-node,1,1,gather,3,53.3019,53.3019,1.604e-05,53.3019,9.38053,,2.40142,0.0846499,cpu
+cpu-1n-2t,E4,sift1m,1000000,500,128,10,cpu,cpu,1024,1048576,1,rank-per-node,1,2,gather,3,28.0792,28.0792,1.7854e-05,28.0792,17.8068,,4.55853,0.160688,cpu
+cpu-2n-16t,E4,sift1m,1000000,500,128,10,cpu,cpu,1024,1048576,1,rank-per-node,2,32,gather,3,4.05864,2.91837,0.000318028,4.05736,123.194,,31.5376,1.1117,cpu
+cpu-1n-4t,E4,sift1m,1000000,500,128,10,cpu,cpu,1024,1048576,1,rank-per-node,1,4,gather,3,13.4116,13.4116,1.7042e-05,13.4116,37.2811,,9.54396,0.336425,cpu
+cpu-1n-8t,E4,sift1m,1000000,500,128,10,cpu,cpu,1024,1048576,1,rank-per-node,1,8,gather,3,7.22361,7.22357,2.0099e-05,7.22357,69.2174,,17.7197,0.624618,cpu
+cpu-1n-16t,E4,sift1m,1000000,500,128,10,cpu,cpu,1024,1048576,1,rank-per-node,1,16,gather,3,3.95096,3.94612,1.4277e-05,3.94612,126.552,,32.3972,1.142,cpu
+cpu-4n-16t,E4,sift1m,1000000,500,128,10,cpu,cpu,1024,1048576,1,rank-per-node,4,64,gather,3,1.31796,0.996254,0.000270188,1.31263,379.373,,97.1196,3.42346,cpu
