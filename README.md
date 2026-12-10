@@ -102,10 +102,9 @@ bash e1/run_e1.sh && bash e6/run_e6.sh    # results 1 to 3 on the CPU
 bin/figures                               # docs/figures/*.svg from bench/results/*.csv
 sbatch scripts/slurm/gpu_all.sl           # GPU tests and timings in one job
 sbatch scripts/slurm/scale_cpu.sl         # scaling; repeat with --nodes=2 and --nodes=4
-bash demo/run_demo.sh                     # demo at http://127.0.0.1:8741/ (macOS: CXX=g++-16)
 ```
 
-The [demo](demo/README.md) searches COCO photos by photo or by a typed description, using CLIP vectors and the engine's two-shard search; `bash demo/run_demo.sh` runs it on your own computer. [docs/course-concepts.md](docs/course-concepts.md) links each course concept to the code that uses it.
+[docs/course-concepts.md](docs/course-concepts.md) links each course concept to the code that uses it.
 
 ---
 
