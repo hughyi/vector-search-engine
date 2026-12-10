@@ -2,11 +2,14 @@
 
 We took the high-performance computing techniques of USC's CSCI 596 (MPI, OpenMP, CUDA, and the methods of molecular dynamics) to an AI workload, vector search, to see which of them still work. The project is a search engine written from scratch in C++/CUDA with MPI and OpenMP, and the experiments that test each technique.
 
+**In short:** the uniform cell grid of molecular dynamics fails in high dimensions, its idea works once the cells follow the data, and spatial decomposition carries over almost unchanged.
+
 ## What we are doing
 
-AI systems turn documents and photos into **vectors**: lists of a few hundred numbers in which similar things get similar numbers. Answering a question (the retrieval step of RAG) or finding similar photos then starts with one task: **find the k vectors closest to a query.** A molecular-dynamics code solves the same problem when it finds the atoms near each atom, so we asked which of the course's techniques for it still work for AI vectors.
+AI systems turn documents and photos into **vectors**: lists of a few hundred numbers in which similar things get similar numbers. Answering a question (the retrieval step of RAG) or finding similar photos then starts with one task: **find the k vectors closest to a query.** A molecular-dynamics code solves the same problem when it finds the atoms near each atom, so we tested the course's two tools for it on AI vectors:
 
-Our engine compares the query with every vector (exact search) and splits the database across nodes and GPUs, with one MPI rank per node and one OpenMP thread per GPU. Only short lists of best results travel; the database never moves.
+- **Cell lists** (results 1 to 3): search only the cells near a query instead of comparing every pair.
+- **Spatial decomposition** (result 4): split the database so that each processor searches its own part. Our engine compares the query with every vector (exact search), with one MPI rank per node and one OpenMP thread per GPU. Only short lists of best results travel; the database never moves.
 
 ```mermaid
 flowchart LR
@@ -82,6 +85,7 @@ Neither side is tuned yet. The CPU runs our plain reference loop (AMD EPYC 7542 
 - **The cell idea carries over; the uniform grid does not.** A cell list pays off when the data's real dimension is low. SIFT1M has 128 numbers per vector but behaves like 9 to 19 dimensions, and cells drawn around its data (IVF) do what a grid cannot.
 - **Spatial decomposition carries over more easily than in molecular dynamics.** A query's distance to a vector depends on that vector alone, so the parts never exchange boundary atoms (no atom caching), and only short top-k lists travel (under 1 ms per run). What limits scaling is load balance: the slowest processor sets the pace, and parts that own whole clusters communicate less but balance worse, the same trade-off as in parallel molecular dynamics.
 - **The core computation is the one from the course.** Exact search and IVF both come down to computing many query-to-vector distances and keeping the k smallest, the all-pairs pattern of the course's pair-distribution kernel.
+- **For RAG systems.** Exact search splits across GPUs with almost no communication, so it grows by adding GPUs. Past that, cells shaped by the data find most of the neighbours for a small fraction of the work, which is why search libraries use them for large collections.
 
 ## Run it
 
