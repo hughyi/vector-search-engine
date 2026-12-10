@@ -2,6 +2,8 @@
 
 **Do the HPC techniques of CSCI 596 still work for AI?** We wrote a vector search engine from scratch in C++/CUDA with MPI and OpenMP and tested the course's molecular-dynamics methods on it.
 
+**[Try the demo](https://hughyi.github.io/vector-search-engine/demo/image-search.html)**: pick a photo and see the five most similar ones that our engine finds among COCO images.
+
 <p align="center">
   <img src="docs/figures/overview.svg" width="100%"
        alt="Left: a molecular-dynamics cell list, where each atom scans the 27 uniform cells around it. Right: vector search with data-adaptive cells, where a query scans only the few cells nearest to it.">
@@ -105,7 +107,7 @@ sbatch scripts/slurm/scale_cpu.sl         # scaling; repeat with --nodes=2 and -
 bash demo/run_demo.sh                     # demo at http://127.0.0.1:8741/ (macOS: CXX=g++-16)
 ```
 
-The [demo](demo/README.md) searches COCO photos by photo or by a typed description, using CLIP vectors and the engine's two-shard search. [docs/course-concepts.md](docs/course-concepts.md) links each course concept to the code that uses it.
+The [demo](https://hughyi.github.io/vector-search-engine/demo/image-search.html) searches COCO photos by photo with CLIP vectors and the engine's two-shard search; [demo/README.md](demo/README.md) runs it with live text search on your own computer. [docs/course-concepts.md](docs/course-concepts.md) links each course concept to the code that uses it.
 
 ---
 

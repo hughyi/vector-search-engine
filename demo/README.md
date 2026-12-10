@@ -10,7 +10,7 @@ bash demo/run_demo.sh              # on macOS: CXX=g++-16 bash demo/run_demo.sh
 
 Then open http://127.0.0.1:8741/, pick a query photo or type a description such as "a zebra standing in grass". The first run downloads 128 COCO photos (7 MB) and a pinned CLIP ViT-B/32 model (610 MB) into `demo-data/`; later runs reuse them. It needs g++ with OpenMP, Open MPI, and Python with torch, numpy, pillow and transformers (4.57.6 reproduces the page's numbers exactly).
 
-Without the server, download [`image-search.html`](image-search.html) and open it in a browser: the photo queries work offline with precomputed results (GitHub itself only shows the file as code).
+Without the server, the photo queries work in any browser with precomputed results: [open the page](https://hughyi.github.io/vector-search-engine/demo/image-search.html), or open [`image-search.html`](image-search.html) from a checkout.
 
 ## What the page shows
 
